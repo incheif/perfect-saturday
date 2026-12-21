@@ -7,6 +7,7 @@ import {
   OverpassElement,
   queryOverpass,
   resolveCityCoordinates,
+  searchNominatimPlaces,
 } from "@/lib/agent/osm-client";
 import { haversineKm } from "@/lib/utils";
 
@@ -204,21 +205,44 @@ export async function getActivityOptions(
         .slice(0, 12);
     };
 
-    let osmCandidates = collectFromElements(
-      await queryOverpass(
-        buildOverpassActivityQuery(coords.lat, coords.lon, 8000)
-      )
-    );
-
-    // Alternative search: widen radius to 15km if initial search is sparse
+    let osmCandidates: PlaceCandidate[] = [];
     let widened = false;
-    if (osmCandidates.length < 2) {
-      widened = true;
+    let usedNominatimBackup = false;
+
+    try {
       osmCandidates = collectFromElements(
         await queryOverpass(
-          buildOverpassActivityQuery(coords.lat, coords.lon, 15000)
+          buildOverpassActivityQuery(coords.lat, coords.lon, 8000)
         )
       );
+
+      // Alternative search: widen radius to 15km if initial search is sparse
+      if (osmCandidates.length < 2) {
+        widened = true;
+        osmCandidates = collectFromElements(
+          await queryOverpass(
+            buildOverpassActivityQuery(coords.lat, coords.lon, 15000)
+          )
+        );
+      }
+    } catch {
+      // Overpass unavailable (e.g. 406/429/timeout) -> try Nominatim OSM search
+    }
+
+    if (osmCandidates.length < 2) {
+      usedNominatimBackup = true;
+      const nomElements = await searchNominatimPlaces([
+        `museum in ${coords.displayName}`,
+        `art gallery in ${coords.displayName}`,
+        `bookstore in ${coords.displayName}`,
+        `park in ${coords.displayName}`,
+      ]);
+      const nomCandidates = collectFromElements(nomElements);
+      const seen = new Set(osmCandidates.map((c) => c.id));
+      for (const c of nomCandidates) {
+        if (!seen.has(c.id)) osmCandidates.push(c);
+      }
+      osmCandidates = osmCandidates.slice(0, 12);
     }
 
     if (osmCandidates.length < 2) {
@@ -234,11 +258,12 @@ export async function getActivityOptions(
           startedAt,
           durationMs: Math.max(1, Date.now() - startMs),
           candidateCount: merged.length,
-          summary: `Overpass returned ${osmCandidates.length} activities${widened ? " (after 15km retry)" : ""}; supplemented with local fallback (${merged.length} total).`,
+          summary: `Live OSM returned ${osmCandidates.length} activities${widened ? " (after 15km retry)" : ""}; supplemented with local fallback (${merged.length} total).`,
           metadata: {
             osmCount: osmCandidates.length,
             totalCount: merged.length,
             widened,
+            usedNominatimBackup,
           },
         },
       };
@@ -254,8 +279,12 @@ export async function getActivityOptions(
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
         candidateCount: osmCandidates.length,
-        summary: `Retrieved & ranked ${osmCandidates.length} OSM activity candidates${widened ? " (expanded 15km search)" : ""}.`,
-        metadata: { osmCount: osmCandidates.length, widened },
+        summary: `Retrieved & ranked ${osmCandidates.length} OSM activity candidates${usedNominatimBackup ? " via Nominatim" : widened ? " (expanded 15km search)" : ""}.`,
+        metadata: {
+          osmCount: osmCandidates.length,
+          widened,
+          usedNominatimBackup,
+        },
       },
     };
   } catch (err) {

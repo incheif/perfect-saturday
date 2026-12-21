@@ -19,6 +19,13 @@ interface NominatimItem {
   lat: string;
   lon: string;
   display_name: string;
+  name?: string;
+  osm_type?: "node" | "way" | "relation";
+  osm_id?: number;
+  class?: string;
+  type?: string;
+  extratags?: Record<string, string>;
+  address?: Record<string, string>;
 }
 
 const DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter";
@@ -90,4 +97,63 @@ export async function queryOverpass(query: string): Promise<OverpassElement[]> {
     agentCache.set(cacheKey, elements, 10 * 60 * 1000);
   }
   return elements;
+}
+
+export async function searchNominatimPlaces(
+  queries: string[],
+  limitPerQuery = 5
+): Promise<OverpassElement[]> {
+  const cacheKey = `nominatim-poi:${queries.join("|")}:${limitPerQuery}`;
+  const cached = agentCache.get<OverpassElement[]>(cacheKey);
+  if (cached) return cached;
+
+  const results = await Promise.all(
+    queries.map(async (q) => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&addressdetails=1&limit=${limitPerQuery}&q=${encodeURIComponent(q)}`;
+        const res = await fetchWithTimeoutAndRetry(
+          url,
+          {
+            headers: {
+              "User-Agent": "PerfectSaturdayPlanner/1.0 (hiring-assignment)",
+              Accept: "application/json",
+            },
+          },
+          { timeoutMs: 5000, retries: 0 }
+        );
+        const items = (await res.json()) as NominatimItem[];
+        if (!Array.isArray(items)) return [];
+
+        return items
+          .filter((item) => item.name && item.osm_id && item.osm_type)
+          .map((item): OverpassElement => {
+            const tags: Record<string, string> = {
+              ...(item.extratags ?? {}),
+              name: item.name!,
+            };
+            if (item.class && item.type) {
+              tags[item.class] = item.type;
+            }
+            if (item.address?.suburb) tags["addr:suburb"] = item.address.suburb;
+            if (item.address?.road) tags["addr:street"] = item.address.road;
+
+            return {
+              type: item.osm_type!,
+              id: item.osm_id!,
+              lat: Number(item.lat),
+              lon: Number(item.lon),
+              tags,
+            };
+          });
+      } catch {
+        return [];
+      }
+    })
+  );
+
+  const flattened = results.flat();
+  if (flattened.length > 0) {
+    agentCache.set(cacheKey, flattened, 10 * 60 * 1000);
+  }
+  return flattened;
 }

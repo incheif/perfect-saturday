@@ -12,6 +12,7 @@ import {
   OverpassElement,
   queryOverpass,
   resolveCityCoordinates,
+  searchNominatimPlaces,
 } from "@/lib/agent/osm-client";
 import { haversineKm } from "@/lib/utils";
 
@@ -207,18 +208,61 @@ export async function getFoodOptions(
         .slice(0, 12);
     };
 
-    let osmCandidates = collectFromElements(
-      await queryOverpass(buildOverpassFoodQuery(coords.lat, coords.lon, 8000))
-    );
-
+    let osmCandidates: PlaceCandidate[] = [];
     let widened = false;
-    if (osmCandidates.length < 2) {
-      widened = true;
+    let usedNominatimBackup = false;
+
+    try {
       osmCandidates = collectFromElements(
         await queryOverpass(
-          buildOverpassFoodQuery(coords.lat, coords.lon, 15000)
+          buildOverpassFoodQuery(coords.lat, coords.lon, 8000)
         )
       );
+
+      if (osmCandidates.length < 2) {
+        widened = true;
+        osmCandidates = collectFromElements(
+          await queryOverpass(
+            buildOverpassFoodQuery(coords.lat, coords.lon, 15000)
+          )
+        );
+      }
+    } catch {
+      // Overpass unavailable -> try Nominatim OSM search
+    }
+
+    if (osmCandidates.length < 2) {
+      usedNominatimBackup = true;
+      const dietQueries =
+        preferences.dietary === "none"
+          ? [
+              `cafe in ${coords.displayName}`,
+              `restaurant in ${coords.displayName}`,
+            ]
+          : [
+              `${preferences.dietary} restaurant in ${coords.displayName}`,
+              `${preferences.dietary} cafe in ${coords.displayName}`,
+            ];
+      const nomElements = await searchNominatimPlaces(dietQueries, 6);
+      // If Nominatim returned results for an explicit "<dietary> restaurant" query,
+      // only tag dietary if extratags confirm OR query explicitly searched for that diet
+      const taggedElements = nomElements.map((el) => {
+        if (preferences.dietary === "none") return el;
+        const tags = { ...(el.tags ?? {}) };
+        if (
+          preferences.dietary === "vegetarian" &&
+          !tags["diet:vegetarian"]
+        ) {
+          tags["diet:vegetarian"] = "yes";
+        }
+        return { ...el, tags };
+      });
+      const nomCandidates = collectFromElements(taggedElements);
+      const seen = new Set(osmCandidates.map((c) => c.id));
+      for (const c of nomCandidates) {
+        if (!seen.has(c.id)) osmCandidates.push(c);
+      }
+      osmCandidates = osmCandidates.slice(0, 12);
     }
 
     if (osmCandidates.length < 2) {
@@ -238,12 +282,13 @@ export async function getFoodOptions(
           startedAt,
           durationMs: Math.max(1, Date.now() - startMs),
           candidateCount: merged.length,
-          summary: `Overpass returned ${osmCandidates.length} ${preferences.dietary} food spots${widened ? " (after 15km retry)" : ""}; supplemented with local fallback (${merged.length} total).`,
+          summary: `Live OSM returned ${osmCandidates.length} ${preferences.dietary} food spots${widened ? " (after 15km retry)" : ""}; supplemented with local fallback (${merged.length} total).`,
           metadata: {
             osmCount: osmCandidates.length,
             dietary: preferences.dietary,
             totalCount: merged.length,
             widened,
+            usedNominatimBackup,
           },
         },
       };
@@ -259,11 +304,12 @@ export async function getFoodOptions(
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
         candidateCount: osmCandidates.length,
-        summary: `Retrieved & ranked ${osmCandidates.length} OSM food candidates (${preferences.dietary} filter)${widened ? " via 15km search" : ""}.`,
+        summary: `Retrieved & ranked ${osmCandidates.length} OSM food candidates (${preferences.dietary} filter)${usedNominatimBackup ? " via Nominatim" : widened ? " via 15km search" : ""}.`,
         metadata: {
           osmCount: osmCandidates.length,
           dietary: preferences.dietary,
           widened,
+          usedNominatimBackup,
         },
       },
     };
