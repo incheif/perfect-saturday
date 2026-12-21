@@ -74,6 +74,10 @@ export default function PlannerDashboard() {
     "art",
     "street food",
   ]);
+  const [customInterests, setCustomInterests] = useState<
+    Array<{ value: string; label: string }>
+  >([]);
+  const [customInterestInput, setCustomInterestInput] = useState("");
   const [dietary, setDietary] = useState<DietaryConstraint>("vegetarian");
   const [crowdPreference, setCrowdPreference] =
     useState<CrowdPreference>("moderate");
@@ -97,6 +101,18 @@ export default function PlannerDashboard() {
     setInterests((prev) =>
       prev.includes(tag) ? prev.filter((i) => i !== tag) : [...prev, tag]
     );
+  };
+
+  const addCustomInterest = () => {
+    const trimmed = customInterestInput.trim();
+    if (!trimmed) return;
+    const value = trimmed.toLowerCase();
+    const allOptions = [...INTEREST_OPTIONS, ...customInterests];
+    if (!allOptions.some((o) => o.value === value)) {
+      setCustomInterests((prev) => [...prev, { value, label: trimmed }]);
+    }
+    setInterests((prev) => (prev.includes(value) ? prev : [...prev, value]));
+    setCustomInterestInput("");
   };
 
   const upsertTraceEvent = (ev: TraceEvent) => {
@@ -385,7 +401,7 @@ export default function PlannerDashboard() {
                 </span>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {INTEREST_OPTIONS.map((opt) => {
+                {[...INTEREST_OPTIONS, ...customInterests].map((opt) => {
                   const active = interests.includes(opt.value);
                   return (
                     <button
@@ -403,6 +419,28 @@ export default function PlannerDashboard() {
                     </button>
                   );
                 })}
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                <input
+                  type="text"
+                  value={customInterestInput}
+                  onChange={(e) => setCustomInterestInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCustomInterest();
+                    }
+                  }}
+                  placeholder="Type your own interest & press Enter..."
+                  className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-1.5 text-xs focus:border-[#2F6B55] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={addCustomInterest}
+                  className="shrink-0 rounded-lg border border-[#2F6B55] bg-white px-3 py-1.5 text-xs font-medium text-[#2F6B55] hover:bg-[#2F6B55] hover:text-white"
+                >
+                  Add
+                </button>
               </div>
             </div>
 
