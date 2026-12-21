@@ -8,6 +8,7 @@ import {
   queryOverpass,
   resolveCityCoordinates,
 } from "@/lib/agent/osm-client";
+import { haversineKm } from "@/lib/utils";
 
 export interface ActivityOptionsResult {
   candidates: PlaceCandidate[];
@@ -16,13 +17,10 @@ export interface ActivityOptionsResult {
 }
 
 function estimateActivityCost(tags: Record<string, string>): number {
-  const leisure = tags.leisure;
-  const tourism = tags.tourism;
-  const shop = tags.shop;
   if (tags.fee === "no") return 0;
-  if (leisure === "park" || leisure === "garden") return 50;
-  if (tourism === "museum" || tourism === "gallery") return 150;
-  if (shop === "books") return 400;
+  if (tags.leisure === "park" || tags.leisure === "garden") return 50;
+  if (tags.tourism === "museum" || tags.tourism === "gallery") return 150;
+  if (tags.shop === "books") return 400;
   if (tags.amenity === "arts_centre" || tags.amenity === "cinema") return 350;
   return 200;
 }
@@ -37,7 +35,11 @@ function estimateActivityDuration(tags: Record<string, string>): number {
 function inferCrowdLevel(
   tags: Record<string, string>
 ): "quiet" | "moderate" | "lively" {
-  if (tags.tourism === "museum" || tags.tourism === "gallery" || tags.shop === "books") {
+  if (
+    tags.tourism === "museum" ||
+    tags.tourism === "gallery" ||
+    tags.shop === "books"
+  ) {
     return "quiet";
   }
   if (tags.amenity === "marketplace" || tags.tourism === "attraction") {
@@ -46,9 +48,34 @@ function inferCrowdLevel(
   return "moderate";
 }
 
+function scoreActivity(
+  c: PlaceCandidate,
+  preferences: ParsedPreferences
+): number {
+  let score = c.verifiedPlace ? 4 : 0;
+  if (c.hoursVerified) score += 2;
+  const text = `${c.name} ${c.category} ${c.tags.join(" ")}`.toLowerCase();
+  for (const interest of preferences.interests) {
+    if (text.includes(interest.toLowerCase())) score += 4;
+  }
+  if (
+    preferences.crowdPreference !== "any" &&
+    c.crowdLevel === preferences.crowdPreference
+  ) {
+    score += 3;
+  }
+  if (c.distanceFromCenterKm !== undefined) {
+    score -= Math.min(3, c.distanceFromCenterKm * 0.25);
+  }
+  return Math.round(score * 10) / 10;
+}
+
 function mapOverpassToActivity(
   el: OverpassElement,
-  city: string
+  city: string,
+  centerLat: number,
+  centerLon: number,
+  preferences: ParsedPreferences
 ): PlaceCandidate | null {
   const tags = el.tags ?? {};
   const name = tags.name?.trim();
@@ -66,13 +93,19 @@ function mapOverpassToActivity(
     tags.sport,
   ].filter((t): t is string => Boolean(t));
 
-  return {
+  const address =
+    tags["addr:full"] ||
+    [tags["addr:street"], tags["addr:suburb"]].filter(Boolean).join(", ") ||
+    undefined;
+
+  const candidate: PlaceCandidate = {
     id: `osm-${el.type}-${el.id}`,
     name,
     kind: "activity",
     category,
     city,
     neighborhood: tags["addr:suburb"] || tags["addr:street"] || undefined,
+    address,
     lat,
     lon,
     estimatedCostInr: estimateActivityCost(tags),
@@ -82,13 +115,22 @@ function mapOverpassToActivity(
     source: "osm",
     verifiedPlace: true,
     priceEstimated: true,
-    hoursVerified: false,
+    hoursVerified: Boolean(tags.opening_hours),
+    openingHours: tags.opening_hours || undefined,
+    website: tags.website || tags["contact:website"] || undefined,
     osmUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
     tags: derivedTags,
+    distanceFromCenterKm: haversineKm(centerLat, centerLon, lat, lon),
   };
+
+  candidate.score = scoreActivity(candidate, preferences);
+  return candidate;
 }
 
-function getFallbackActivities(city: string): PlaceCandidate[] {
+function getFallbackActivities(
+  city: string,
+  preferences: ParsedPreferences
+): PlaceCandidate[] {
   const lower = city.trim().toLowerCase();
   const cityMatches = FALLBACK_PLACES.filter(
     (p) =>
@@ -98,8 +140,33 @@ function getFallbackActivities(city: string): PlaceCandidate[] {
         (lower === "delhi" && p.city === "New Delhi"))
   );
 
-  if (cityMatches.length >= 2) return cityMatches;
-  return getGenericCityFallback(city).filter((p) => p.kind === "activity");
+  const list =
+    cityMatches.length >= 2
+      ? cityMatches
+      : getGenericCityFallback(city).filter((p) => p.kind === "activity");
+
+  return list
+    .map((c) => ({ ...c, score: scoreActivity(c, preferences) }))
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+}
+
+function buildOverpassActivityQuery(
+  lat: number,
+  lon: number,
+  radiusMeters: number
+): string {
+  return `
+    [out:json][timeout:8];
+    (
+      node["leisure"="park"]["name"](around:${radiusMeters},${lat},${lon});
+      way["leisure"="park"]["name"](around:${radiusMeters},${lat},${lon});
+      node["tourism"~"museum|gallery|attraction|viewpoint"]["name"](around:${radiusMeters},${lat},${lon});
+      way["tourism"~"museum|gallery"]["name"](around:${radiusMeters},${lat},${lon});
+      node["shop"="books"]["name"](around:${radiusMeters},${lat},${lon});
+      node["amenity"="arts_centre"]["name"](around:${radiusMeters},${lat},${lon});
+    );
+    out center 25;
+  `;
 }
 
 export async function getActivityOptions(
@@ -115,35 +182,47 @@ export async function getActivityOptions(
       throw new Error(`Could not geocode city "${preferences.city}"`);
     }
 
-    const query = `
-      [out:json][timeout:8];
-      (
-        node["leisure"="park"]["name"](around:8000,${coords.lat},${coords.lon});
-        way["leisure"="park"]["name"](around:8000,${coords.lat},${coords.lon});
-        node["tourism"~"museum|gallery|attraction|viewpoint"]["name"](around:8000,${coords.lat},${coords.lon});
-        way["tourism"~"museum|gallery"]["name"](around:8000,${coords.lat},${coords.lon});
-        node["shop"="books"]["name"](around:8000,${coords.lat},${coords.lon});
-        node["amenity"="arts_centre"]["name"](around:8000,${coords.lat},${coords.lon});
+    const collectFromElements = (elements: OverpassElement[]) => {
+      const seenNames = new Set<string>();
+      const out: PlaceCandidate[] = [];
+      for (const el of elements) {
+        const candidate = mapOverpassToActivity(
+          el,
+          coords.displayName,
+          coords.lat,
+          coords.lon,
+          preferences
+        );
+        if (!candidate) continue;
+        const key = candidate.name.toLowerCase();
+        if (seenNames.has(key)) continue;
+        seenNames.add(key);
+        out.push(candidate);
+      }
+      return out
+        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+        .slice(0, 12);
+    };
+
+    let osmCandidates = collectFromElements(
+      await queryOverpass(
+        buildOverpassActivityQuery(coords.lat, coords.lon, 8000)
+      )
+    );
+
+    // Alternative search: widen radius to 15km if initial search is sparse
+    let widened = false;
+    if (osmCandidates.length < 2) {
+      widened = true;
+      osmCandidates = collectFromElements(
+        await queryOverpass(
+          buildOverpassActivityQuery(coords.lat, coords.lon, 15000)
+        )
       );
-      out center 25;
-    `;
-
-    const elements = await queryOverpass(query);
-    const seenNames = new Set<string>();
-    const osmCandidates: PlaceCandidate[] = [];
-
-    for (const el of elements) {
-      const candidate = mapOverpassToActivity(el, coords.displayName);
-      if (!candidate) continue;
-      const key = candidate.name.toLowerCase();
-      if (seenNames.has(key)) continue;
-      seenNames.add(key);
-      osmCandidates.push(candidate);
-      if (osmCandidates.length >= 12) break;
     }
 
     if (osmCandidates.length < 2) {
-      const fallback = getFallbackActivities(preferences.city);
+      const fallback = getFallbackActivities(preferences.city, preferences);
       const merged = [...osmCandidates, ...fallback].slice(0, 12);
       return {
         candidates: merged,
@@ -154,8 +233,13 @@ export async function getActivityOptions(
           status: "fallback",
           startedAt,
           durationMs: Math.max(1, Date.now() - startMs),
-          summary: `Overpass returned ${osmCandidates.length} activities; supplemented with local fallback dataset (${merged.length} total).`,
-          metadata: { osmCount: osmCandidates.length, totalCount: merged.length },
+          candidateCount: merged.length,
+          summary: `Overpass returned ${osmCandidates.length} activities${widened ? " (after 15km retry)" : ""}; supplemented with local fallback (${merged.length} total).`,
+          metadata: {
+            osmCount: osmCandidates.length,
+            totalCount: merged.length,
+            widened,
+          },
         },
       };
     }
@@ -169,12 +253,13 @@ export async function getActivityOptions(
         status: "ok",
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
-        summary: `Retrieved ${osmCandidates.length} verified activity candidates from OpenStreetMap Overpass.`,
-        metadata: { osmCount: osmCandidates.length },
+        candidateCount: osmCandidates.length,
+        summary: `Retrieved & ranked ${osmCandidates.length} OSM activity candidates${widened ? " (expanded 15km search)" : ""}.`,
+        metadata: { osmCount: osmCandidates.length, widened },
       },
     };
   } catch (err) {
-    const fallback = getFallbackActivities(preferences.city);
+    const fallback = getFallbackActivities(preferences.city, preferences);
     const msg = err instanceof Error ? err.message : "Overpass error";
     return {
       candidates: fallback,
@@ -185,6 +270,7 @@ export async function getActivityOptions(
         status: "fallback",
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
+        candidateCount: fallback.length,
         summary: `Overpass failed (${msg}); using ${fallback.length} local fallback activities.`,
         metadata: { error: msg, fallbackCount: fallback.length },
       },

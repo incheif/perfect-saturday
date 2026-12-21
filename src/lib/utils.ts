@@ -29,7 +29,6 @@ export async function fetchWithTimeoutAndRetry(
         return response;
       }
 
-      // Retry on transient 429 or 5xx responses
       if ((response.status === 429 || response.status >= 500) && attempt < retries) {
         await new Promise((r) => setTimeout(r, retryDelayMs * (attempt + 1)));
         continue;
@@ -66,49 +65,52 @@ export function parseHHMMToMinutes(value: string, fallbackMinutes = 600): number
   return h * 60 + m;
 }
 
-export interface TracedOutcome<T> {
-  result: T;
-  traceEvent: TraceEvent;
-}
-
-export async function executeWithTrace<T>(
-  tool: string,
-  fn: () => Promise<{
-    result: T;
-    status: TraceEvent["status"];
-    summary: string;
-    metadata?: Record<string, unknown>;
-  }>
-): Promise<TracedOutcome<T>> {
-  const startedAt = new Date().toISOString();
-  const startMs = Date.now();
-  const id = `${tool}-${startMs}-${Math.random().toString(36).slice(2, 7)}`;
-
-  try {
-    const outcome = await fn();
-    return {
-      result: outcome.result,
-      traceEvent: {
-        id,
-        tool,
-        status: outcome.status,
-        startedAt,
-        durationMs: Math.max(1, Date.now() - startMs),
-        summary: outcome.summary,
-        metadata: outcome.metadata,
-      },
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    throw Object.assign(new Error(message), {
-      traceEvent: {
-        id,
-        tool,
-        status: "error",
-        startedAt,
-        durationMs: Math.max(1, Date.now() - startMs),
-        summary: `Failed: ${message}`,
-      } satisfies TraceEvent,
-    });
+export function haversineKm(
+  lat1?: number,
+  lon1?: number,
+  lat2?: number,
+  lon2?: number
+): number | undefined {
+  if (
+    lat1 === undefined ||
+    lon1 === undefined ||
+    lat2 === undefined ||
+    lon2 === undefined
+  ) {
+    return undefined;
   }
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
 }
+
+export function estimateTravelBetweenStops(
+  prevLat?: number,
+  prevLon?: number,
+  nextLat?: number,
+  nextLon?: number,
+  budgetInr = 2500
+): { minutes: number; costInr: number; distanceKm?: number } {
+  const dist = haversineKm(prevLat, prevLon, nextLat, nextLon);
+  if (dist === undefined) {
+    return {
+      minutes: 20,
+      costInr: Math.min(120, Math.round(budgetInr * 0.05)),
+    };
+  }
+  if (dist <= 1.0) {
+    return { minutes: 12, costInr: 0, distanceKm: dist };
+  }
+  const minutes = Math.max(12, Math.min(45, Math.round(10 + dist * 4.5)));
+  const rawCost = Math.min(250, Math.round(35 + dist * 22));
+  const costInr = Math.min(rawCost, Math.max(0, Math.round(budgetInr * 0.12)));
+  return { minutes, costInr, distanceKm: dist };
+}
+
+export type TraceEmitter = (event: TraceEvent) => void;

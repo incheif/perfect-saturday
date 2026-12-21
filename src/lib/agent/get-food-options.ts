@@ -13,6 +13,7 @@ import {
   queryOverpass,
   resolveCityCoordinates,
 } from "@/lib/agent/osm-client";
+import { haversineKm } from "@/lib/utils";
 
 export interface FoodOptionsResult {
   candidates: PlaceCandidate[];
@@ -47,9 +48,34 @@ function estimateFoodCost(tags: Record<string, string>): number {
   return 600;
 }
 
+function scoreFood(
+  c: PlaceCandidate,
+  preferences: ParsedPreferences
+): number {
+  let score = c.verifiedPlace ? 4 : 0;
+  if (c.hoursVerified) score += 2;
+  const text = `${c.name} ${c.category} ${c.tags.join(" ")}`.toLowerCase();
+  for (const interest of preferences.interests) {
+    if (text.includes(interest.toLowerCase())) score += 4;
+  }
+  if (
+    preferences.crowdPreference !== "any" &&
+    c.crowdLevel === preferences.crowdPreference
+  ) {
+    score += 3;
+  }
+  if (c.distanceFromCenterKm !== undefined) {
+    score -= Math.min(3, c.distanceFromCenterKm * 0.25);
+  }
+  return Math.round(score * 10) / 10;
+}
+
 function mapOverpassToFood(
   el: OverpassElement,
-  city: string
+  city: string,
+  centerLat: number,
+  centerLon: number,
+  preferences: ParsedPreferences
 ): PlaceCandidate | null {
   const tags = el.tags ?? {};
   const name = tags.name?.trim();
@@ -61,14 +87,19 @@ function mapOverpassToFood(
   const derivedTags = [category, tags.cuisine].filter((t): t is string =>
     Boolean(t)
   );
+  const address =
+    tags["addr:full"] ||
+    [tags["addr:street"], tags["addr:suburb"]].filter(Boolean).join(", ") ||
+    undefined;
 
-  return {
+  const candidate: PlaceCandidate = {
     id: `osm-${el.type}-${el.id}`,
     name,
     kind: "food",
     category,
     city,
     neighborhood: tags["addr:suburb"] || tags["addr:street"] || undefined,
+    address,
     lat,
     lon,
     estimatedCostInr: estimateFoodCost(tags),
@@ -78,15 +109,22 @@ function mapOverpassToFood(
     source: "osm",
     verifiedPlace: true,
     priceEstimated: true,
-    hoursVerified: false,
+    hoursVerified: Boolean(tags.opening_hours),
+    openingHours: tags.opening_hours || undefined,
+    website: tags.website || tags["contact:website"] || undefined,
     osmUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
     tags: derivedTags,
+    distanceFromCenterKm: haversineKm(centerLat, centerLon, lat, lon),
   };
+
+  candidate.score = scoreFood(candidate, preferences);
+  return candidate;
 }
 
 function getFallbackFood(
   city: string,
-  dietary: DietaryConstraint
+  dietary: DietaryConstraint,
+  preferences: ParsedPreferences
 ): PlaceCandidate[] {
   const lower = city.trim().toLowerCase();
   const cityMatches = FALLBACK_PLACES.filter(
@@ -98,12 +136,33 @@ function getFallbackFood(
       (dietary === "none" || p.dietaryTags.includes(dietary))
   );
 
-  if (cityMatches.length >= 2) return cityMatches;
-  return getGenericCityFallback(city).filter(
-    (p) =>
-      p.kind === "food" &&
-      (dietary === "none" || p.dietaryTags.includes(dietary))
-  );
+  const list =
+    cityMatches.length >= 2
+      ? cityMatches
+      : getGenericCityFallback(city).filter(
+          (p) =>
+            p.kind === "food" &&
+            (dietary === "none" || p.dietaryTags.includes(dietary))
+        );
+
+  return list
+    .map((c) => ({ ...c, score: scoreFood(c, preferences) }))
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+}
+
+function buildOverpassFoodQuery(
+  lat: number,
+  lon: number,
+  radiusMeters: number
+): string {
+  return `
+    [out:json][timeout:8];
+    (
+      node["amenity"~"cafe|restaurant|bakery"]["name"](around:${radiusMeters},${lat},${lon});
+      way["amenity"~"cafe|restaurant"]["name"](around:${radiusMeters},${lat},${lon});
+    );
+    out center 30;
+  `;
 }
 
 export async function getFoodOptions(
@@ -119,37 +178,55 @@ export async function getFoodOptions(
       throw new Error(`Could not geocode city "${preferences.city}"`);
     }
 
-    const query = `
-      [out:json][timeout:8];
-      (
-        node["amenity"~"cafe|restaurant|bakery"]["name"](around:8000,${coords.lat},${coords.lon});
-        way["amenity"~"cafe|restaurant"]["name"](around:8000,${coords.lat},${coords.lon});
-      );
-      out center 30;
-    `;
-
-    const elements = await queryOverpass(query);
-    const seenNames = new Set<string>();
-    const osmCandidates: PlaceCandidate[] = [];
-
-    for (const el of elements) {
-      const candidate = mapOverpassToFood(el, coords.displayName);
-      if (!candidate) continue;
-      if (
-        preferences.dietary !== "none" &&
-        !candidate.dietaryTags.includes(preferences.dietary)
-      ) {
-        continue;
+    const collectFromElements = (elements: OverpassElement[]) => {
+      const seenNames = new Set<string>();
+      const out: PlaceCandidate[] = [];
+      for (const el of elements) {
+        const candidate = mapOverpassToFood(
+          el,
+          coords.displayName,
+          coords.lat,
+          coords.lon,
+          preferences
+        );
+        if (!candidate) continue;
+        // Hard dietary filter: never relax dietary constraint
+        if (
+          preferences.dietary !== "none" &&
+          !candidate.dietaryTags.includes(preferences.dietary)
+        ) {
+          continue;
+        }
+        const key = candidate.name.toLowerCase();
+        if (seenNames.has(key)) continue;
+        seenNames.add(key);
+        out.push(candidate);
       }
-      const key = candidate.name.toLowerCase();
-      if (seenNames.has(key)) continue;
-      seenNames.add(key);
-      osmCandidates.push(candidate);
-      if (osmCandidates.length >= 12) break;
+      return out
+        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+        .slice(0, 12);
+    };
+
+    let osmCandidates = collectFromElements(
+      await queryOverpass(buildOverpassFoodQuery(coords.lat, coords.lon, 8000))
+    );
+
+    let widened = false;
+    if (osmCandidates.length < 2) {
+      widened = true;
+      osmCandidates = collectFromElements(
+        await queryOverpass(
+          buildOverpassFoodQuery(coords.lat, coords.lon, 15000)
+        )
+      );
     }
 
     if (osmCandidates.length < 2) {
-      const fallback = getFallbackFood(preferences.city, preferences.dietary);
+      const fallback = getFallbackFood(
+        preferences.city,
+        preferences.dietary,
+        preferences
+      );
       const merged = [...osmCandidates, ...fallback].slice(0, 12);
       return {
         candidates: merged,
@@ -160,11 +237,13 @@ export async function getFoodOptions(
           status: "fallback",
           startedAt,
           durationMs: Math.max(1, Date.now() - startMs),
-          summary: `Overpass returned ${osmCandidates.length} food spots matching ${preferences.dietary} diet; supplemented with local fallback (${merged.length} total).`,
+          candidateCount: merged.length,
+          summary: `Overpass returned ${osmCandidates.length} ${preferences.dietary} food spots${widened ? " (after 15km retry)" : ""}; supplemented with local fallback (${merged.length} total).`,
           metadata: {
             osmCount: osmCandidates.length,
             dietary: preferences.dietary,
             totalCount: merged.length,
+            widened,
           },
         },
       };
@@ -179,15 +258,21 @@ export async function getFoodOptions(
         status: "ok",
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
-        summary: `Retrieved ${osmCandidates.length} food candidates from OpenStreetMap Overpass (${preferences.dietary} filter).`,
+        candidateCount: osmCandidates.length,
+        summary: `Retrieved & ranked ${osmCandidates.length} OSM food candidates (${preferences.dietary} filter)${widened ? " via 15km search" : ""}.`,
         metadata: {
           osmCount: osmCandidates.length,
           dietary: preferences.dietary,
+          widened,
         },
       },
     };
   } catch (err) {
-    const fallback = getFallbackFood(preferences.city, preferences.dietary);
+    const fallback = getFallbackFood(
+      preferences.city,
+      preferences.dietary,
+      preferences
+    );
     const msg = err instanceof Error ? err.message : "Overpass error";
     return {
       candidates: fallback,
@@ -198,6 +283,7 @@ export async function getFoodOptions(
         status: "fallback",
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
+        candidateCount: fallback.length,
         summary: `Overpass failed (${msg}); using ${fallback.length} local fallback food options.`,
         metadata: { error: msg, fallbackCount: fallback.length },
       },

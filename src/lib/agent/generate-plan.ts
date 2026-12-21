@@ -20,6 +20,7 @@ const LLMSelectionSchema = z.object({
         candidateId: z.string(),
         durationMinutes: z.number().int().min(20).max(240),
         reason: z.string().min(5),
+        tradeOffNote: z.string().optional(),
       })
     )
     .min(1)
@@ -58,27 +59,30 @@ function buildPrompt(
     estimatedDurationMinutes: c.estimatedDurationMinutes,
     dietaryTags: c.dietaryTags,
     crowdLevel: c.crowdLevel,
+    distanceFromCenterKm: c.distanceFromCenterKm,
+    openingHours: c.openingHours,
     tags: c.tags.slice(0, 4),
   }));
 
   return [
     `You are a Saturday planner assistant. Select 2 to 4 stops strictly from the provided candidate list.`,
     `NEVER invent places or candidateIds. Every candidateId MUST come from the JSON below.`,
+    `Include a meal/cafe break if total time >= 180 minutes, and prefer geographically close stops.`,
     `User preferences:`,
     `- City: ${preferences.city}`,
-    `- Total budget (including ~₹120 travel per hop): ₹${preferences.budgetInr}`,
-    `- Total available time (including 20 min travel buffer between stops): ${preferences.availableMinutes} minutes`,
-    `- Mood: ${preferences.mood}`,
-    `- Interests: ${preferences.interests.join(", ")}`,
-    `- Dietary constraint: ${preferences.dietary}`,
-    `- Crowd preference: ${preferences.crowdPreference}`,
+    `- Hard max budget (including travel): ₹${preferences.budgetInr}`,
+    `- Hard max available time (including travel buffers): ${preferences.availableMinutes} minutes`,
+    `- Hard dietary constraint: ${preferences.dietary}`,
+    `- Soft mood: ${preferences.mood}`,
+    `- Soft interests: ${preferences.interests.join(", ")}`,
+    `- Soft crowd preference: ${preferences.crowdPreference}`,
     preferences.notes ? `- Notes: ${preferences.notes}` : "",
     ``,
     `Candidates JSON:`,
     JSON.stringify(compactCandidates),
     ``,
     `Return ONLY valid JSON matching:`,
-    `{"title":"string","summary":"string","stops":[{"candidateId":"string","durationMinutes":60,"reason":"string"}]}`,
+    `{"title":"string","summary":"string","stops":[{"candidateId":"string","durationMinutes":60,"reason":"string","tradeOffNote":"why preferred over alternatives"}]}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -184,6 +188,7 @@ export async function generatePlan(
         status: "fallback",
         startedAt,
         durationMs: Math.max(1, Date.now() - startMs),
+        candidateCount: fallback.plan.items.length,
         summary:
           "No LLM API key configured; generated plan deterministically from retrieved candidates.",
       },
@@ -191,9 +196,8 @@ export async function generatePlan(
   }
 
   const prompt = buildPrompt(preferences, activities, food);
-  const candidateMap = new Map(
-    [...activities, ...food].map((c) => [c.id, c])
-  );
+  const allCandidates = [...activities, ...food];
+  const candidateMap = new Map(allCandidates.map((c) => [c.id, c]));
   let lastError = "";
 
   for (const provider of providersToTry) {
@@ -211,6 +215,7 @@ export async function generatePlan(
             candidate,
             durationMinutes: stop.durationMinutes,
             reason: stop.reason,
+            tradeOffNote: stop.tradeOffNote,
           };
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);
@@ -223,7 +228,8 @@ export async function generatePlan(
         selected,
         preferences,
         "llm",
-        provider
+        provider,
+        allCandidates
       );
       plan.title = validated.title;
       plan.summary = validated.summary;
@@ -237,6 +243,7 @@ export async function generatePlan(
           status: "ok",
           startedAt,
           durationMs: Math.max(1, Date.now() - startMs),
+          candidateCount: plan.items.length,
           summary: `Generated ${plan.items.length}-stop itinerary via ${provider} using retrieved candidates.`,
           metadata: { provider, stops: plan.items.length },
         },
@@ -256,6 +263,7 @@ export async function generatePlan(
       status: "fallback",
       startedAt,
       durationMs: Math.max(1, Date.now() - startMs),
+      candidateCount: fallback.plan.items.length,
       summary: `LLM generation failed (${lastError}); used deterministic fallback planner.`,
       metadata: { error: lastError },
     },

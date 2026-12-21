@@ -19,6 +19,7 @@ const BASE_PREFS: ParsedPreferences = {
   dietary: "vegetarian",
   crowdPreference: "quiet",
   notes: "",
+  allowPartial: false,
 };
 
 const BLR_ACTIVITIES = FALLBACK_PLACES.filter(
@@ -67,6 +68,7 @@ describe("estimateCost & validatePlan (budget, duration, constraints)", () => {
       totalDurationMinutes: 200,
       totalTravelMinutes: 20,
       plannerMode: "llm",
+      isPartial: false,
       items: [
         {
           order: 1,
@@ -149,6 +151,7 @@ describe("estimateCost & validatePlan (budget, duration, constraints)", () => {
       totalDurationMinutes: 210,
       totalTravelMinutes: 20,
       plannerMode: "llm",
+      isPartial: false,
       items: [
         {
           order: 1,
@@ -219,6 +222,7 @@ describe("estimateCost & validatePlan (budget, duration, constraints)", () => {
       totalDurationMinutes: 120,
       totalTravelMinutes: 0,
       plannerMode: "llm",
+      isPartial: false,
       items: [
         {
           order: 1,

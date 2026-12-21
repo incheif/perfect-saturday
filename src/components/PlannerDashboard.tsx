@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   IndianRupee,
   Loader2,
   MapPin,
+  Scale,
   ShieldCheck,
   Sparkles,
   Terminal,
@@ -23,6 +25,7 @@ import type {
   DietaryConstraint,
   Mood,
   PlanApiResponse,
+  TraceEvent,
 } from "@/lib/schemas";
 
 const MOODS: Array<{ value: Mood; label: string }> = [
@@ -76,7 +79,7 @@ export default function PlannerDashboard() {
   const [crowdPreference, setCrowdPreference] =
     useState<CrowdPreference>("moderate");
   const [notes, setNotes] = useState(
-    "Prefer walkable spots with time for a unhurried lunch."
+    "Prefer walkable spots with time for an unhurried lunch."
   );
 
   const [clarifyingAnswers, setClarifyingAnswers] = useState<
@@ -85,12 +88,30 @@ export default function PlannerDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PlanApiResponse | null>(null);
-  const [traceOpen, setTraceOpen] = useState(false);
+  const [liveTrace, setLiveTrace] = useState<TraceEvent[]>([]);
+  const [traceOpen, setTraceOpen] = useState(true);
 
   const toggleInterest = (tag: string) => {
     setInterests((prev) =>
       prev.includes(tag) ? prev.filter((i) => i !== tag) : [...prev, tag]
     );
+  };
+
+  const upsertTraceEvent = (ev: TraceEvent) => {
+    setLiveTrace((prev) => {
+      if (ev.status !== "running") {
+        // Replace the matching running event for this tool if present
+        const runningIdx = prev.findIndex(
+          (p) => p.tool === ev.tool && p.status === "running"
+        );
+        if (runningIdx !== -1) {
+          const next = [...prev];
+          next[runningIdx] = ev;
+          return next;
+        }
+      }
+      return [...prev, ev];
+    });
   };
 
   const handleSubmit = async (
@@ -100,11 +121,17 @@ export default function PlannerDashboard() {
     if (e) e.preventDefault();
     setLoading(true);
     setError(null);
+    setResult(null);
+    setLiveTrace([]);
+    setTraceOpen(true);
 
     try {
-      const response = await fetch("/api/plan", {
+      const response = await fetch("/api/plan?stream=1", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
         body: JSON.stringify({
           city,
           budgetInr,
@@ -119,11 +146,48 @@ export default function PlannerDashboard() {
         }),
       });
 
-      const data = (await response.json()) as PlanApiResponse;
-      if (!response.ok || data.status === "error") {
-        setError(data.error || "Failed to generate your Saturday plan.");
+      if (!response.ok || !response.body) {
+        const text = await response.text();
+        throw new Error(text || "Failed to connect to planner stream.");
       }
-      setResult(data);
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split("\n\n");
+        buffer = frames.pop() ?? "";
+
+        for (const frame of frames) {
+          const lines = frame.split("\n");
+          let eventType = "message";
+          let dataLine = "";
+          for (const line of lines) {
+            if (line.startsWith("event: ")) eventType = line.slice(7).trim();
+            if (line.startsWith("data: ")) dataLine = line.slice(6);
+          }
+          if (!dataLine) continue;
+
+          if (eventType === "trace") {
+            const ev = JSON.parse(dataLine) as TraceEvent;
+            upsertTraceEvent(ev);
+          } else if (eventType === "result") {
+            const data = JSON.parse(dataLine) as PlanApiResponse;
+            if (data.status === "error") {
+              setError(data.error || "Failed to generate your Saturday plan.");
+            }
+            setResult(data);
+            if (data.trace?.length) {
+              setLiveTrace(data.trace);
+            }
+          }
+        }
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Network error while planning."
@@ -151,7 +215,7 @@ export default function PlannerDashboard() {
     setInterests(["coffee", "parks", "books"]);
     setDietary("vegetarian");
     setCrowdPreference("moderate");
-    setNotes("Prefer walkable spots with time for a unhurried lunch.");
+    setNotes("Prefer walkable spots with time for an unhurried lunch.");
     setClarifyingAnswers({});
     setError(null);
   };
@@ -159,6 +223,7 @@ export default function PlannerDashboard() {
   const plan = result?.plan;
   const cost = result?.cost;
   const validation = result?.validation;
+  const displayedTrace = liveTrace.length > 0 ? liveTrace : result?.trace ?? [];
   const timeUtilPct =
     plan && result?.preferences
       ? Math.min(
@@ -183,8 +248,8 @@ export default function PlannerDashboard() {
                 Perfect Saturday Planner
               </h1>
               <p className="text-xs text-[#6B6257]">
-                Grounded in OpenStreetMap places, INR budget checks, and real
-                tool traces
+                Grounded in OpenStreetMap places, INR budget checks, and live
+                streaming tool traces
               </p>
             </div>
           </div>
@@ -221,7 +286,7 @@ export default function PlannerDashboard() {
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  placeholder="e.g., Bengaluru"
+                  placeholder="e.g., Bengaluru, Jaipur, Kochi"
                   className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
                 />
               </label>
@@ -319,7 +384,7 @@ export default function PlannerDashboard() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-[#574F45]">
-                  Dietary Constraint
+                  Dietary Constraint (Hard)
                 </span>
                 <select
                   value={dietary}
@@ -338,7 +403,7 @@ export default function PlannerDashboard() {
 
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-[#574F45]">
-                  Crowd Preference
+                  Crowd Preference (Soft)
                 </span>
                 <select
                   value={crowdPreference}
@@ -377,7 +442,7 @@ export default function PlannerDashboard() {
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Planning your Saturday...
+                  Streaming Agent Pipeline...
                 </>
               ) : (
                 <>
@@ -389,7 +454,7 @@ export default function PlannerDashboard() {
           </form>
         </section>
 
-        {/* Right column: Clarifications, Itinerary, Utilisation, Trace */}
+        {/* Right column: Clarifications, Itinerary, Utilisation, Trade-offs, Live Trace */}
         <section className="space-y-5 lg:col-span-7">
           {error && (
             <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
@@ -416,7 +481,8 @@ export default function PlannerDashboard() {
                   </h3>
                 </div>
                 <p className="text-xs text-amber-800">
-                  Answer these to build a valid, budget-checked itinerary:
+                  Your other preferences are preserved. Answer below to
+                  continue:
                 </p>
 
                 {result.questions.map((q) => (
@@ -469,7 +535,7 @@ export default function PlannerDashboard() {
             )}
 
           {/* Empty initial state */}
-          {!result && !loading && (
+          {!result && !loading && displayedTrace.length === 0 && (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#D9CEB8] bg-[#FFFDF9] px-6 py-14 text-center">
               <Compass className="mb-3 h-10 w-10 text-[#D96B27]" />
               <h3 className="text-base font-semibold">
@@ -489,6 +555,17 @@ export default function PlannerDashboard() {
           {/* Plan Result */}
           {result?.status === "ok" && plan && cost && validation && (
             <>
+              {/* Partial plan notice */}
+              {plan.isPartial && plan.partialReason && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div>
+                    <span className="font-semibold">Partial Plan: </span>
+                    {plan.partialReason}
+                  </div>
+                </div>
+              )}
+
               {/* Fallback notice */}
               {(result.fallbacksUsed?.activitiesFallback ||
                 result.fallbacksUsed?.foodFallback ||
@@ -507,12 +584,12 @@ export default function PlannerDashboard() {
                     ]
                       .filter(Boolean)
                       .join(", ")}
-                    . All constraints are still deterministically verified.
+                    . Hard constraints remain strictly enforced.
                   </div>
                 </div>
               )}
 
-              {/* Summary & Utilisation */}
+              {/* Summary, Hard vs Soft Constraints, & Utilisation */}
               <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-5 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -521,14 +598,34 @@ export default function PlannerDashboard() {
                       {plan.summary}
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
                     <ShieldCheck className="h-3.5 w-3.5" />
                     {validation.valid ? "Constraints Verified" : "Repaired"}
                   </span>
                 </div>
 
+                {plan.hardVsSoftSummary && (
+                  <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                    {plan.hardVsSoftSummary.hardConstraints.map((hc) => (
+                      <span
+                        key={hc}
+                        className="rounded-md border border-emerald-200 bg-emerald-50/80 px-2 py-0.5 font-medium text-emerald-900"
+                      >
+                        Hard: {hc}
+                      </span>
+                    ))}
+                    {plan.hardVsSoftSummary.softPreferences.map((sp) => (
+                      <span
+                        key={sp}
+                        className="rounded-md border border-[#E0D6C3] bg-[#FAF7F2] px-2 py-0.5 text-[#574F45]"
+                      >
+                        Soft: {sp}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {/* Budget Utilisation */}
                   <div className="rounded-xl border border-[#EDE5D4] bg-[#FAF7F2] p-3.5">
                     <div className="flex items-center justify-between text-xs font-medium">
                       <span className="flex items-center gap-1 text-[#574F45]">
@@ -554,7 +651,6 @@ export default function PlannerDashboard() {
                     </p>
                   </div>
 
-                  {/* Time Utilisation */}
                   <div className="rounded-xl border border-[#EDE5D4] bg-[#FAF7F2] p-3.5">
                     <div className="flex items-center justify-between text-xs font-medium">
                       <span className="flex items-center gap-1 text-[#574F45]">
@@ -574,7 +670,8 @@ export default function PlannerDashboard() {
                       />
                     </div>
                     <p className="mt-1.5 text-[11px] text-[#6B6257]">
-                      Includes {plan.totalTravelMinutes}m of travel buffers
+                      Includes {plan.totalTravelMinutes}m of proximity-based
+                      travel buffers
                     </p>
                   </div>
                 </div>
@@ -593,8 +690,10 @@ export default function PlannerDashboard() {
                     {item.travelBufferMinutes > 0 && (
                       <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-md bg-[#F3E9D7] px-2 py-0.5 text-[11px] font-medium text-[#7D4B22]">
                         <Clock className="h-3 w-3" />
-                        {item.travelBufferMinutes}m travel buffer · est. ₹
-                        {item.estimatedTravelCostInr}
+                        {item.travelBufferMinutes}m travel buffer
+                        {item.distanceFromPrevKm !== undefined &&
+                          ` (${item.distanceFromPrevKm} km)`}{" "}
+                        · est. ₹{item.estimatedTravelCostInr}
                       </div>
                     )}
 
@@ -648,13 +747,20 @@ export default function PlannerDashboard() {
                       {item.reason}
                     </p>
 
+                    {item.tradeOffNote && (
+                      <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-[#FAF7F2] px-2.5 py-1.5 text-[11px] text-[#574F45]">
+                        <Scale className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D96B27]" />
+                        <span>{item.tradeOffNote}</span>
+                      </div>
+                    )}
+
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0E9DA] pt-2.5">
                       <div className="flex flex-wrap gap-1.5">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                             item.verifiedPlace
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                              : "bg-stone-100 text-stone-700 border border-stone-200"
+                              ? "border border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : "border border-stone-200 bg-stone-100 text-stone-700"
                           }`}
                         >
                           <CheckCircle2 className="h-3 w-3" />
@@ -665,10 +771,17 @@ export default function PlannerDashboard() {
                               : "Fallback Suggestion"}
                         </span>
 
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
-                          <Coffee className="h-3 w-3" />
-                          Hours unverified
-                        </span>
+                        {item.hoursVerified && item.openingHours ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                            <Coffee className="h-3 w-3" />
+                            Hours: {item.openingHours}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                            <Coffee className="h-3 w-3" />
+                            Hours unverified
+                          </span>
+                        )}
                       </div>
 
                       {item.osmUrl && (
@@ -686,11 +799,49 @@ export default function PlannerDashboard() {
                   </div>
                 ))}
               </div>
+
+              {/* Optional Over-Budget Upgrades */}
+              {plan.optionalUpgrades && plan.optionalUpgrades.length > 0 && (
+                <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-4 shadow-sm">
+                  <div className="mb-2 flex items-center gap-2">
+                    <ArrowUpRight className="h-4 w-4 text-[#D96B27]" />
+                    <h3 className="text-sm font-semibold text-[#1F1D1A]">
+                      Optional Upgrades (Over Remaining Budget)
+                    </h3>
+                  </div>
+                  <div className="space-y-2">
+                    {plan.optionalUpgrades.map((up) => (
+                      <div
+                        key={up.candidateId}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-[#EDE5D4] bg-[#FAF7F2] px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold">{up.name}</span>
+                          <span className="ml-1.5 text-[11px] capitalize text-[#6B6257]">
+                            ({up.category.replace(/_/g, " ")})
+                          </span>
+                          <p className="mt-0.5 text-[11px] text-[#574F45]">
+                            {up.reason}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <span className="font-semibold">
+                            ~₹{up.estimatedCostInr}
+                          </span>
+                          <p className="text-[10px] text-amber-800">
+                            +₹{up.extraOverRemainingBudgetInr} over remaining
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
 
-          {/* Collapsible Agent Execution Trace */}
-          {result?.trace && result.trace.length > 0 && (
+          {/* Collapsible Live Agent Execution Trace */}
+          {displayedTrace.length > 0 && (
             <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] shadow-sm">
               <button
                 type="button"
@@ -699,7 +850,10 @@ export default function PlannerDashboard() {
               >
                 <span className="flex items-center gap-2">
                   <Terminal className="h-4 w-4 text-[#D96B27]" />
-                  Agent Execution Trace ({result.trace.length} tool events)
+                  Live Agent Execution Trace ({displayedTrace.length} events)
+                  {loading && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D96B27]" />
+                  )}
                 </span>
                 {traceOpen ? (
                   <ChevronUp className="h-4 w-4" />
@@ -710,13 +864,13 @@ export default function PlannerDashboard() {
 
               {traceOpen && (
                 <div className="divide-y divide-[#F0E9DA] border-t border-[#F0E9DA] px-4 py-2">
-                  {result.trace.map((ev) => (
+                  {displayedTrace.map((ev) => (
                     <div
                       key={ev.id}
                       className="flex items-start justify-between gap-3 py-2.5 text-xs"
                     >
                       <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono font-semibold text-[#1F1D1A]">
                             {ev.tool}
                           </span>
@@ -724,18 +878,25 @@ export default function PlannerDashboard() {
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
                               ev.status === "ok"
                                 ? "bg-emerald-100 text-emerald-800"
-                                : ev.status === "fallback"
-                                  ? "bg-amber-100 text-amber-800"
-                                  : "bg-red-100 text-red-800"
+                                : ev.status === "running"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : ev.status === "fallback"
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-red-100 text-red-800"
                             }`}
                           >
                             {ev.status}
                           </span>
+                          {ev.candidateCount !== undefined && (
+                            <span className="text-[10px] text-[#6B6257]">
+                              {ev.candidateCount} items
+                            </span>
+                          )}
                         </div>
                         <p className="text-[#574F45]">{ev.summary}</p>
                       </div>
                       <span className="shrink-0 font-mono text-[11px] text-[#6B6257]">
-                        {ev.durationMs}ms
+                        {ev.status === "running" ? "..." : `${ev.durationMs}ms`}
                       </span>
                     </div>
                   ))}

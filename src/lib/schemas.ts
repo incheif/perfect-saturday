@@ -44,7 +44,15 @@ export type PlanRequestInput = z.input<typeof PlanRequestInputSchema>;
 
 export const ClarifyingQuestionSchema = z.object({
   id: z.string(),
-  field: z.enum(["city", "budgetInr", "availableHours", "interests", "dietary"]),
+  field: z.enum([
+    "city",
+    "budgetInr",
+    "availableHours",
+    "interests",
+    "dietary",
+    "crowdPriority",
+    "partialOrBudget",
+  ]),
   question: z.string(),
   placeholder: z.string(),
   options: z.array(z.string()).optional(),
@@ -61,6 +69,7 @@ export const ParsedPreferencesSchema = z.object({
   dietary: DietaryConstraintSchema,
   crowdPreference: CrowdPreferenceSchema,
   notes: z.string(),
+  allowPartial: z.boolean().optional().default(false),
 });
 export type ParsedPreferences = z.infer<typeof ParsedPreferencesSchema>;
 
@@ -71,6 +80,7 @@ export const PlaceCandidateSchema = z.object({
   category: z.string(),
   city: z.string(),
   neighborhood: z.string().optional(),
+  address: z.string().optional(),
   lat: z.number().optional(),
   lon: z.number().optional(),
   estimatedCostInr: z.number().nonnegative(),
@@ -81,8 +91,12 @@ export const PlaceCandidateSchema = z.object({
   verifiedPlace: z.boolean(),
   priceEstimated: z.boolean(),
   hoursVerified: z.boolean(),
+  openingHours: z.string().optional(),
+  website: z.string().optional(),
   osmUrl: z.string().optional(),
   tags: z.array(z.string()),
+  score: z.number().optional(),
+  distanceFromCenterKm: z.number().optional(),
 });
 export type PlaceCandidate = z.infer<typeof PlaceCandidateSchema>;
 
@@ -98,16 +112,32 @@ export const ItineraryItemSchema = z.object({
   travelBufferMinutes: z.number().int().nonnegative(),
   estimatedCostInr: z.number().nonnegative(),
   estimatedTravelCostInr: z.number().nonnegative(),
+  distanceFromPrevKm: z.number().nonnegative().optional(),
   reason: z.string(),
+  tradeOffNote: z.string().optional(),
   source: z.enum(["osm", "fallback"]),
   verifiedPlace: z.boolean(),
   priceEstimated: z.boolean(),
   hoursVerified: z.boolean(),
+  openingHours: z.string().optional(),
+  website: z.string().optional(),
   osmUrl: z.string().optional(),
   dietaryTags: z.array(DietaryConstraintSchema),
   crowdLevel: z.enum(["quiet", "moderate", "lively"]),
 });
 export type ItineraryItem = z.infer<typeof ItineraryItemSchema>;
+
+export const OptionalUpgradeSchema = z.object({
+  candidateId: z.string(),
+  name: z.string(),
+  kind: z.enum(["activity", "food"]),
+  category: z.string(),
+  estimatedCostInr: z.number().nonnegative(),
+  extraOverRemainingBudgetInr: z.number().nonnegative(),
+  reason: z.string(),
+  osmUrl: z.string().optional(),
+});
+export type OptionalUpgrade = z.infer<typeof OptionalUpgradeSchema>;
 
 export const SaturdayPlanSchema = z.object({
   title: z.string(),
@@ -118,6 +148,15 @@ export const SaturdayPlanSchema = z.object({
   totalTravelMinutes: z.number().int().nonnegative(),
   plannerMode: z.enum(["llm", "deterministic_fallback", "repaired"]),
   provider: z.string().optional(),
+  isPartial: z.boolean().optional().default(false),
+  partialReason: z.string().optional(),
+  hardVsSoftSummary: z
+    .object({
+      hardConstraints: z.array(z.string()),
+      softPreferences: z.array(z.string()),
+    })
+    .optional(),
+  optionalUpgrades: z.array(OptionalUpgradeSchema).optional(),
 });
 export type SaturdayPlan = z.infer<typeof SaturdayPlanSchema>;
 
@@ -151,9 +190,10 @@ export type ValidationResult = z.infer<typeof ValidationResultSchema>;
 export const TraceEventSchema = z.object({
   id: z.string(),
   tool: z.string(),
-  status: z.enum(["ok", "fallback", "error", "skipped"]),
+  status: z.enum(["running", "ok", "fallback", "error", "skipped"]),
   startedAt: z.string(),
   durationMs: z.number().nonnegative(),
+  candidateCount: z.number().int().nonnegative().optional(),
   summary: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
@@ -167,11 +207,13 @@ export const PlanApiResponseSchema = z.object({
   cost: CostBreakdownSchema.optional(),
   validation: ValidationResultSchema.optional(),
   trace: z.array(TraceEventSchema),
-  fallbacksUsed: z.object({
-    activitiesFallback: z.boolean(),
-    foodFallback: z.boolean(),
-    llmFallback: z.boolean(),
-  }).optional(),
+  fallbacksUsed: z
+    .object({
+      activitiesFallback: z.boolean(),
+      foodFallback: z.boolean(),
+      llmFallback: z.boolean(),
+    })
+    .optional(),
   error: z.string().optional(),
 });
 export type PlanApiResponse = z.infer<typeof PlanApiResponseSchema>;
