@@ -37,14 +37,16 @@ const MOODS: Array<{ value: Mood; label: string; hint: string }> = [
 ];
 
 const INTEREST_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "coffee", label: "Specialty Coffee" },
-  { value: "parks", label: "Parks & Gardens" },
+  { value: "trekking", label: "Trekking & Trails" },
   { value: "books", label: "Bookstores" },
   { value: "art", label: "Art Galleries" },
   { value: "museum", label: "Museums" },
   { value: "music", label: "Live Music" },
   { value: "heritage", label: "Heritage Sites" },
-  { value: "walking", label: "Scenic Walks" },
+  { value: "workshops", label: "Workshops & Pottery" },
+  { value: "street food", label: "Street Food" },
+  { value: "markets", label: "Flea & Craft Markets" },
+  { value: "board games", label: "Board Game Cafes" },
 ];
 
 const DIETARY_OPTIONS: Array<{ value: DietaryConstraint; label: string }> = [
@@ -70,9 +72,9 @@ export default function PlannerDashboard() {
   const [startTime, setStartTime] = useState("10:00");
   const [mood, setMood] = useState<Mood>("relaxed");
   const [interests, setInterests] = useState<string[]>([
-    "coffee",
-    "parks",
     "books",
+    "art",
+    "street food",
   ]);
   const [dietary, setDietary] = useState<DietaryConstraint>("vegetarian");
   const [crowdPreference, setCrowdPreference] =
@@ -239,7 +241,7 @@ export default function PlannerDashboard() {
     setAvailableHours("6");
     setStartTime("10:00");
     setMood("relaxed");
-    setInterests(["coffee", "parks", "books"]);
+    setInterests(["books", "art", "street food"]);
     setDietary("vegetarian");
     setCrowdPreference("moderate");
     setNotes("Prefer walkable spots with time for an unhurried lunch.");
