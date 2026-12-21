@@ -105,6 +105,22 @@ export default function PlannerDashboard() {
   const [liveTrace, setLiveTrace] = useState<TraceEvent[]>([]);
   const [modifyInput, setModifyInput] = useState("");
 
+  const fillExample = () => {
+    setCity("Bengaluru");
+    setBudgetInr("2500");
+    setAvailableHours("6");
+    setStartTime("10:00");
+    setInterests(["books", "art", "street food"]);
+    setDietary("vegetarian");
+    setCrowdPreference("moderate");
+    setMoodText("Tired but want something fun");
+    setFreeTextInput(
+      "Bengaluru, ₹2500, 6 hours, tired but want something fun with books, art, street food, vegetarian, moderate crowd"
+    );
+    setClarifyingAnswers({});
+    setError(null);
+  };
+
   const toggleInterest = (tag: string) => {
     setInterests((prev) =>
       prev.includes(tag) ? prev.filter((i) => i !== tag) : [...prev, tag]
@@ -535,23 +551,34 @@ export default function PlannerDashboard() {
               </>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D96B27] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Streaming Agent Pipeline...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Generate Plan
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#D96B27] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Streaming Agent Pipeline...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate Plan
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={fillExample}
+                title="Load example"
+                aria-label="Load example"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DDD3C0] bg-white text-[#574F45] hover:bg-[#F5EFE6]"
+              >
+                <ArrowUpRight className="h-4 w-4" />
+              </button>
+            </div>
           </form>
 
           {/* Counter / Clarifying Questions in Left Section (User Replies Here) */}
