@@ -648,6 +648,58 @@ export default function PlannerDashboard() {
                 </button>
               </form>
             )}
+
+          {/* Modify This Itinerary (Follow-up Prompt in Left Section) */}
+          {result?.status === "ok" && plan && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!modifyInput.trim()) return;
+                const instruction = modifyInput.trim();
+                setModifyInput("");
+                void handleSubmit(undefined, undefined, instruction);
+              }}
+              className="space-y-3 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-[#1F1D1A]">
+                  <Sparkles className="h-4 w-4 text-[#D96B27]" />
+                  Modify This Itinerary
+                </h3>
+                <span className="text-[11px] text-[#6B6257]">
+                  Follow-up prompt
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {MODIFY_QUICK_OPTIONS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setModifyInput(chip)}
+                    className="rounded-full border border-[#E0D6C3] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#4A433B] hover:bg-[#F3E9D7]"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={modifyInput}
+                  onChange={(e) => setModifyInput(e.target.value)}
+                  placeholder="e.g., Swap the afternoon stop for something quieter or cheaper..."
+                  className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-xs focus:border-[#D96B27] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !modifyInput.trim()}
+                  className="shrink-0 rounded-xl bg-[#D96B27] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
+                >
+                  Update Plan
+                </button>
+              </div>
+            </form>
+          )}
         </section>
 
         {/* Right column: Live Thinking Tracker (while running), Itinerary, Utilisation, Trade-offs */}
@@ -965,55 +1017,6 @@ export default function PlannerDashboard() {
                   </div>
                 </div>
               )}
-              {/* Modify This Itinerary (Follow-up Prompt) */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!modifyInput.trim()) return;
-                  const instruction = modifyInput.trim();
-                  setModifyInput("");
-                  void handleSubmit(undefined, undefined, instruction);
-                }}
-                className="space-y-3 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-4 shadow-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[#1F1D1A]">
-                    <Sparkles className="h-4 w-4 text-[#D96B27]" />
-                    Modify This Itinerary
-                  </h3>
-                  <span className="text-[11px] text-[#6B6257]">
-                    Follow-up prompt
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {MODIFY_QUICK_OPTIONS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => setModifyInput(chip)}
-                      className="rounded-full border border-[#E0D6C3] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#4A433B] hover:bg-[#F3E9D7]"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={modifyInput}
-                    onChange={(e) => setModifyInput(e.target.value)}
-                    placeholder="e.g., Swap the afternoon stop for something quieter or cheaper..."
-                    className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-xs focus:border-[#D96B27] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading || !modifyInput.trim()}
-                    className="shrink-0 rounded-xl bg-[#D96B27] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
-                  >
-                    Update Plan
-                  </button>
-                </div>
-              </form>
             </>
           )}
 
