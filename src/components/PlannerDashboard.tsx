@@ -23,18 +23,9 @@ import {
 import type {
   CrowdPreference,
   DietaryConstraint,
-  Mood,
   PlanApiResponse,
   TraceEvent,
 } from "@/lib/schemas";
-
-const MOODS: Array<{ value: Mood; label: string; hint: string }> = [
-  { value: "relaxed", label: "Chill & Unhurried", hint: "Low-key, slow pace" },
-  { value: "creative", label: "Artsy & Inspired", hint: "Curious, hands-on" },
-  { value: "outdoorsy", label: "Active & Outdoors", hint: "Fresh air & movement" },
-  { value: "social", label: "Upbeat & Social", hint: "Buzzing, lively energy" },
-  { value: "adventurous", label: "Offbeat", hint: "Unusual, exploratory" },
-];
 
 const INTEREST_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "trekking", label: "Trekking & Trails" },
@@ -70,7 +61,6 @@ export default function PlannerDashboard() {
   const [budgetInr, setBudgetInr] = useState("2500");
   const [availableHours, setAvailableHours] = useState("6");
   const [startTime, setStartTime] = useState("10:00");
-  const [mood, setMood] = useState<Mood>("relaxed");
   const [interests, setInterests] = useState<string[]>([
     "books",
     "art",
@@ -79,8 +69,8 @@ export default function PlannerDashboard() {
   const [dietary, setDietary] = useState<DietaryConstraint>("vegetarian");
   const [crowdPreference, setCrowdPreference] =
     useState<CrowdPreference>("moderate");
-  const [notes, setNotes] = useState(
-    "Prefer walkable spots with time for an unhurried lunch."
+  const [moodText, setMoodText] = useState(
+    "Relaxed and unhurried, want walkable spots and a good lunch."
   );
   const [inputMode, setInputMode] = useState<"form" | "freetext">("form");
   const [freeTextInput, setFreeTextInput] = useState(
@@ -136,11 +126,11 @@ export default function PlannerDashboard() {
         budgetInr,
         availableHours,
         startTime,
-        mood,
+        mood: moodText,
         interests,
         dietary,
         crowdPreference,
-        notes,
+        notes: moodText,
         clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
       };
 
@@ -240,11 +230,10 @@ export default function PlannerDashboard() {
     setBudgetInr("2500");
     setAvailableHours("6");
     setStartTime("10:00");
-    setMood("relaxed");
     setInterests(["books", "art", "street food"]);
     setDietary("vegetarian");
     setCrowdPreference("moderate");
-    setNotes("Prefer walkable spots with time for an unhurried lunch.");
+    setMoodText("Relaxed and unhurried, want walkable spots and a good lunch.");
     setClarifyingAnswers({});
     setError(null);
   };
@@ -322,7 +311,7 @@ export default function PlannerDashboard() {
                       : "text-[#6B6257]"
                   }`}
                 >
-                  Free-Text / JSON
+                  Free-Text
                 </button>
               </div>
             </div>
@@ -330,14 +319,14 @@ export default function PlannerDashboard() {
             {inputMode === "freetext" ? (
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-[#574F45]">
-                  Describe your Saturday or paste JSON
+                  Describe your Saturday
                 </span>
                 <textarea
                   rows={5}
                   value={freeTextInput}
                   onChange={(e) => setFreeTextInput(e.target.value)}
-                  placeholder='e.g. {"city":"Bangalore","budget":2000,"available_time":"4 hours","mood":"tired but wants to do something fun","interests":["food","music","walks"],"constraints":["vegetarian","avoid crowded places"]}'
-                  className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 font-mono text-xs focus:border-[#D96B27] focus:outline-none"
+                  placeholder="e.g., Bangalore, ₹2000, 4 hours, tired but want to do something fun with music, vegetarian, avoid crowded places"
+                  className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-xs focus:border-[#D96B27] focus:outline-none"
                 />
               </label>
             ) : (
@@ -398,40 +387,6 @@ export default function PlannerDashboard() {
                   className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
                 />
               </label>
-            </div>
-
-            <div className="rounded-xl border border-[#EDE5D4] bg-[#FAF7F2]/60 p-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#1F1D1A]">
-                  Mood (Energy &amp; Pacing)
-                </span>
-                <span className="text-[10px] font-medium text-[#8C4A1D]">
-                  Pick 1
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {MOODS.map((m) => (
-                  <button
-                    key={m.value}
-                    type="button"
-                    onClick={() => setMood(m.value)}
-                    className={`rounded-lg px-2.5 py-2 text-left transition-colors ${
-                      mood === m.value
-                        ? "bg-[#D96B27] text-white"
-                        : "border border-[#E0D6C3] bg-white text-[#4A433B] hover:bg-[#F5EFE6]"
-                    }`}
-                  >
-                    <div className="text-xs font-semibold">{m.label}</div>
-                    <div
-                      className={`text-[10px] ${
-                        mood === m.value ? "text-amber-100" : "text-[#6B6257]"
-                      }`}
-                    >
-                      {m.hint}
-                    </div>
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div className="rounded-xl border border-[#EDE5D4] bg-[#FAF7F2]/60 p-3">
@@ -507,15 +462,15 @@ export default function PlannerDashboard() {
 
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-[#574F45]">
-                Saturday Notes &amp; Preferences *
+                Mood *
               </span>
               <textarea
                 rows={2}
                 required
                 minLength={3}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Describe your pace, neighborhood, or special requests..."
+                value={moodText}
+                onChange={(e) => setMoodText(e.target.value)}
+                placeholder="e.g., Tired but want to do something fun, unhurried pace..."
                 className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
               />
             </label>
