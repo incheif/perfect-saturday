@@ -34,7 +34,7 @@ const INTEREST_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "workshops", label: "Workshops & Pottery" },
   { value: "street food", label: "Street Food" },
   { value: "markets", label: "Flea & Craft Markets" },
-  { value: "viewpoints", label: "Hidden Viewpoints" },
+  { value: "hidden gems", label: "Hidden Gems" },
 ];
 
 const DIETARY_OPTIONS: Array<{ value: DietaryConstraint; label: string }> = [
