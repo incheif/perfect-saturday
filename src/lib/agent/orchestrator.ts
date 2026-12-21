@@ -1,4 +1,4 @@
-import { PlanApiResponse, TraceEvent } from "@/lib/schemas";
+import { PlanApiResponse, SaturdayPlan, TraceEvent } from "@/lib/schemas";
 import { parseUserPreferences } from "@/lib/agent/parse-preferences";
 import { getActivityOptions } from "@/lib/agent/get-activity-options";
 import { getFoodOptions } from "@/lib/agent/get-food-options";
@@ -64,9 +64,15 @@ export async function runSaturdayPlannerAgent(
   const food = foodRes.candidates;
   const allCandidates = [...activities, ...food];
 
-  // 4. Generate itinerary
+  // 4. Generate itinerary (supports follow-up modification via previousPlan)
+  const rawRecord =
+    rawInput && typeof rawInput === "object"
+      ? (rawInput as Record<string, unknown>)
+      : {};
+  const previousPlan = rawRecord.previousPlan as SaturdayPlan | undefined;
+
   emitRunning("generatePlan", `Selecting and sequencing stops from ${allCandidates.length} candidates...`);
-  const genRes = await generatePlan(preferences, activities, food);
+  const genRes = await generatePlan(preferences, activities, food, previousPlan);
   emit(genRes.traceEvent);
 
   let currentPlan = genRes.plan;

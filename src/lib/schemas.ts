@@ -43,6 +43,8 @@ export const PlanRequestInputSchema = z.object({
   freeText: z.string().optional(),
   notes: z.string().optional().default(""),
   clarifyingAnswers: z.record(z.string(), z.string()).optional(),
+  modifyInstruction: z.string().optional(),
+  previousPlan: z.lazy(() => SaturdayPlanSchema).optional(),
 });
 export type PlanRequestInput = z.input<typeof PlanRequestInputSchema>;
 
@@ -74,6 +76,7 @@ export const ParsedPreferencesSchema = z.object({
   crowdPreference: CrowdPreferenceSchema,
   notes: z.string(),
   allowPartial: z.boolean().optional().default(false),
+  modifyInstruction: z.string().optional(),
 });
 export type ParsedPreferences = z.infer<typeof ParsedPreferencesSchema>;
 

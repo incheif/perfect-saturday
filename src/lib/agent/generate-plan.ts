@@ -48,7 +48,8 @@ function extractJsonObject(text: string): unknown {
 function buildPrompt(
   preferences: ParsedPreferences,
   activities: PlaceCandidate[],
-  food: PlaceCandidate[]
+  food: PlaceCandidate[],
+  previousPlan?: SaturdayPlan
 ): string {
   const compactCandidates = [...activities, ...food].map((c) => ({
     id: c.id,
@@ -77,6 +78,18 @@ function buildPrompt(
     `- Soft interests: ${preferences.interests.join(", ")}`,
     `- Soft crowd preference: ${preferences.crowdPreference}`,
     preferences.notes ? `- Notes: ${preferences.notes}` : "",
+    preferences.modifyInstruction
+      ? `- FOLLOW-UP MODIFICATION REQUEST: "${preferences.modifyInstruction}"`
+      : "",
+    previousPlan && preferences.modifyInstruction
+      ? `- Previous itinerary stops (modify according to request while keeping valid candidateIds): ${JSON.stringify(
+          previousPlan.items.map((i) => ({
+            candidateId: i.candidateId,
+            name: i.name,
+            durationMinutes: i.durationMinutes,
+          }))
+        )}`
+      : "",
     ``,
     `Candidates JSON:`,
     JSON.stringify(compactCandidates),
@@ -159,7 +172,8 @@ async function callGroq(prompt: string): Promise<string> {
 export async function generatePlan(
   preferences: ParsedPreferences,
   activities: PlaceCandidate[],
-  food: PlaceCandidate[]
+  food: PlaceCandidate[],
+  previousPlan?: SaturdayPlan
 ): Promise<GeneratePlanResult> {
   const startedAt = new Date().toISOString();
   const startMs = Date.now();
@@ -195,7 +209,7 @@ export async function generatePlan(
     };
   }
 
-  const prompt = buildPrompt(preferences, activities, food);
+  const prompt = buildPrompt(preferences, activities, food, previousPlan);
   const allCandidates = [...activities, ...food];
   const candidateMap = new Map(allCandidates.map((c) => [c.id, c]));
   let lastError = "";

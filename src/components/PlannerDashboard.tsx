@@ -53,6 +53,21 @@ const CROWD_OPTIONS: Array<{ value: CrowdPreference; label: string }> = [
   { value: "lively", label: "Lively" },
 ];
 
+const MOOD_QUICK_OPTIONS = [
+  "Tired but want something fun",
+  "Chill & unhurried",
+  "Artsy & curious",
+  "Upbeat & social",
+  "Offbeat & exploratory",
+];
+
+const MODIFY_QUICK_OPTIONS = [
+  "Make it more budget-friendly",
+  "Swap for quieter spots",
+  "Add more food options",
+  "Keep it shorter & lighter",
+];
+
 const TOOL_LABELS: Record<string, string> = {
   parseUserPreferences: "Understanding your preferences",
   getActivityOptions: "Discovering real activity spots",
@@ -88,6 +103,7 @@ export default function PlannerDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PlanApiResponse | null>(null);
   const [liveTrace, setLiveTrace] = useState<TraceEvent[]>([]);
+  const [modifyInput, setModifyInput] = useState("");
 
   const toggleInterest = (tag: string) => {
     setInterests((prev) =>
@@ -126,9 +142,12 @@ export default function PlannerDashboard() {
 
   const handleSubmit = async (
     e?: React.FormEvent,
-    overrideAnswers?: Record<string, string>
+    overrideAnswers?: Record<string, string>,
+    modifyInstruction?: string
   ) => {
     if (e) e.preventDefault();
+    const prevPlan = modifyInstruction ? result?.plan : undefined;
+    const prevPrefs = modifyInstruction ? result?.preferences : undefined;
     setLoading(true);
     setError(null);
     setResult(null);
@@ -136,19 +155,24 @@ export default function PlannerDashboard() {
 
     try {
       let payload: Record<string, unknown> = {
-        city,
-        budgetInr,
-        availableHours,
+        city: prevPrefs?.city ?? city,
+        budgetInr: prevPrefs?.budgetInr ?? budgetInr,
+        availableHours: prevPrefs
+          ? Math.round((prevPrefs.availableMinutes / 60) * 10) / 10
+          : availableHours,
         startTime,
-        mood: moodText,
-        interests,
-        dietary,
-        crowdPreference,
-        notes: moodText,
+        mood: moodText || prevPrefs?.mood || "relaxed",
+        interests: interests.length > 0 ? interests : prevPrefs?.interests ?? [],
+        dietary: prevPrefs?.dietary ?? dietary,
+        crowdPreference: prevPrefs?.crowdPreference ?? crowdPreference,
+        notes: moodText || prevPrefs?.notes || "",
         clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
+        ...(modifyInstruction
+          ? { modifyInstruction, previousPlan: prevPlan }
+          : {}),
       };
 
-      if (inputMode === "freetext") {
+      if (inputMode === "freetext" && !modifyInstruction) {
         const trimmed = freeTextInput.trim();
         if (trimmed.startsWith("{")) {
           try {
@@ -476,20 +500,38 @@ export default function PlannerDashboard() {
               </label>
             </div>
 
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-[#574F45]">
-                Mood *
-              </span>
-              <textarea
-                rows={2}
-                required
-                minLength={3}
-                value={moodText}
-                onChange={(e) => setMoodText(e.target.value)}
-                placeholder="e.g., Tired but want to do something fun, unhurried pace..."
-                className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
-              />
-            </label>
+            <div className="space-y-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#574F45]">
+                  Mood *
+                </span>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  value={moodText}
+                  onChange={(e) => setMoodText(e.target.value)}
+                  placeholder="e.g., Tired but want to do something fun, unhurried pace..."
+                  className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
+                />
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {MOOD_QUICK_OPTIONS.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setMoodText(opt)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      moodText === opt
+                        ? "bg-[#D96B27] text-white"
+                        : "border border-[#E0D6C3] bg-white text-[#574F45] hover:bg-[#F5EFE6]"
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
               </>
             )}
 
@@ -896,6 +938,55 @@ export default function PlannerDashboard() {
                   </div>
                 </div>
               )}
+              {/* Modify This Itinerary (Follow-up Prompt) */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!modifyInput.trim()) return;
+                  const instruction = modifyInput.trim();
+                  setModifyInput("");
+                  void handleSubmit(undefined, undefined, instruction);
+                }}
+                className="space-y-3 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-4 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[#1F1D1A]">
+                    <Sparkles className="h-4 w-4 text-[#D96B27]" />
+                    Modify This Itinerary
+                  </h3>
+                  <span className="text-[11px] text-[#6B6257]">
+                    Follow-up prompt
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {MODIFY_QUICK_OPTIONS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setModifyInput(chip)}
+                      className="rounded-full border border-[#E0D6C3] bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-medium text-[#4A433B] hover:bg-[#F3E9D7]"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={modifyInput}
+                    onChange={(e) => setModifyInput(e.target.value)}
+                    placeholder="e.g., Swap the afternoon stop for something quieter or cheaper..."
+                    className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-xs focus:border-[#D96B27] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading || !modifyInput.trim()}
+                    className="shrink-0 rounded-xl bg-[#D96B27] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
+                  >
+                    Update Plan
+                  </button>
+                </div>
+              </form>
             </>
           )}
 

@@ -200,6 +200,7 @@ export async function parseUserPreferences(
 
   const rawMood = input.mood || freeExtracted.mood || "relaxed";
   const normalizedMood = normalizeMood(rawMood);
+  const modifyInstruction = input.modifyInstruction?.trim() || undefined;
 
   const allConstraints = [
     ...(input.constraints ?? []),
@@ -214,6 +215,13 @@ export async function parseUserPreferences(
     input.crowdPreference ??
     fromConstraints.crowd ??
     (rawMood.toLowerCase().includes("tired") ? "quiet" : "any");
+
+  if (modifyInstruction) {
+    const modLower = modifyInstruction.toLowerCase();
+    if (modLower.includes("quiet") || modLower.includes("less crowd")) {
+      crowdPreference = "quiet";
+    }
+  }
 
   let allowPartial = false;
 
@@ -369,6 +377,7 @@ export async function parseUserPreferences(
     crowdPreference,
     notes: (input.notes || input.freeText || "").trim(),
     allowPartial,
+    modifyInstruction,
   });
 
   return {
