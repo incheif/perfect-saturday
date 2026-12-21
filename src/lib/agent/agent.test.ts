@@ -31,7 +31,7 @@ const BLR_FOOD = FALLBACK_PLACES.filter(
 const ALL_BLR = [...BLR_ACTIVITIES, ...BLR_FOOD];
 
 describe("parseUserPreferences", () => {
-  it("asks at most 2 clarifying questions when essential fields are missing", async () => {
+  it("asks at most 3 clarifying questions when essential fields are missing", async () => {
     const res = await parseUserPreferences({
       city: "",
       budgetInr: "",
@@ -39,7 +39,7 @@ describe("parseUserPreferences", () => {
     });
     expect(res.needsClarification).toBe(true);
     expect(res.questions.length).toBeGreaterThan(0);
-    expect(res.questions.length).toBeLessThanOrEqual(2);
+    expect(res.questions.length).toBeLessThanOrEqual(3);
   });
 
   it("parses valid preferences and applies defaults", async () => {

@@ -258,7 +258,7 @@ export async function parseUserPreferences(
   }
 
   if (availableHours === null || availableHours < 1 || availableHours > 16) {
-    if (questions.length < 2) {
+    if (questions.length < 3) {
       questions.push({
         id: "q-hours",
         field: "availableHours",
@@ -270,7 +270,22 @@ export async function parseUserPreferences(
   }
 
   if (
-    questions.length < 2 &&
+    questions.length < 3 &&
+    input.freeText &&
+    (!freeExtracted.interests || freeExtracted.interests.length === 0) &&
+    !answers.interests
+  ) {
+    questions.push({
+      id: "q-interests",
+      field: "interests",
+      question: "What kinds of places or activities would you enjoy most?",
+      placeholder: "e.g., live music, bookstores, street food",
+      options: ["Bookstores & Art", "Live Music & Food", "Trekking & Heritage"],
+    });
+  }
+
+  if (
+    questions.length < 3 &&
     crowdPreference === "quiet" &&
     normalizedMood === "social" &&
     !answers.crowdPriority
@@ -290,7 +305,7 @@ export async function parseUserPreferences(
   }
 
   if (
-    questions.length < 2 &&
+    questions.length < 3 &&
     budgetInr !== null &&
     budgetInr < 250 &&
     availableHours !== null &&
@@ -307,7 +322,7 @@ export async function parseUserPreferences(
     });
   }
 
-  const cappedQuestions = questions.slice(0, 2);
+  const cappedQuestions = questions.slice(0, 3);
 
   if (cappedQuestions.length > 0) {
     return {
@@ -325,9 +340,17 @@ export async function parseUserPreferences(
     };
   }
 
+  const answerInterests = answers.interests
+    ? answers.interests
+        .split(/[,&]+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+
   const combinedInterests = [
     ...(input.interests ?? []),
     ...(freeExtracted.interests ?? []),
+    ...answerInterests,
   ]
     .map((i) => i.trim().toLowerCase())
     .filter(Boolean);

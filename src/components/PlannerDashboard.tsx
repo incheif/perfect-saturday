@@ -5,8 +5,6 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Coffee,
   Compass,
@@ -17,7 +15,6 @@ import {
   Scale,
   ShieldCheck,
   Sparkles,
-  Terminal,
   Utensils,
 } from "lucide-react";
 import type {
@@ -56,6 +53,17 @@ const CROWD_OPTIONS: Array<{ value: CrowdPreference; label: string }> = [
   { value: "lively", label: "Lively" },
 ];
 
+const TOOL_LABELS: Record<string, string> = {
+  parseUserPreferences: "Understanding your preferences",
+  getActivityOptions: "Discovering real activity spots",
+  getFoodOptions: "Finding matching food options",
+  generatePlan: "Composing your Saturday itinerary",
+  estimateCost: "Calculating INR budget & travel",
+  validatePlan: "Verifying schedule & constraints",
+  repairPlan: "Refining plan to fit constraints",
+  generateFallbackPlan: "Building fallback itinerary",
+};
+
 export default function PlannerDashboard() {
   const [city, setCity] = useState("Bengaluru");
   const [budgetInr, setBudgetInr] = useState("2500");
@@ -84,7 +92,6 @@ export default function PlannerDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PlanApiResponse | null>(null);
   const [liveTrace, setLiveTrace] = useState<TraceEvent[]>([]);
-  const [traceOpen, setTraceOpen] = useState(true);
 
   const toggleInterest = (tag: string) => {
     setInterests((prev) =>
@@ -118,7 +125,6 @@ export default function PlannerDashboard() {
     setError(null);
     setResult(null);
     setLiveTrace([]);
-    setTraceOpen(true);
 
     try {
       let payload: Record<string, unknown> = {
@@ -225,19 +231,6 @@ export default function PlannerDashboard() {
     void handleSubmit(undefined, clarifyingAnswers);
   };
 
-  const resetExample = () => {
-    setCity("Bengaluru");
-    setBudgetInr("2500");
-    setAvailableHours("6");
-    setStartTime("10:00");
-    setInterests(["books", "art", "street food"]);
-    setDietary("vegetarian");
-    setCrowdPreference("moderate");
-    setMoodText("Relaxed and unhurried, want walkable spots and a good lunch.");
-    setClarifyingAnswers({});
-    setError(null);
-  };
-
   const plan = result?.plan;
   const cost = result?.cost;
   const validation = result?.validation;
@@ -271,19 +264,12 @@ export default function PlannerDashboard() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={resetExample}
-            className="rounded-lg border border-[#E0D6C3] bg-white px-3 py-1.5 text-xs font-medium text-[#4A433B] hover:bg-[#F5EFE6]"
-          >
-            Load Example
-          </button>
         </div>
       </header>
 
       <main className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12">
-        {/* Left column: Preference Form */}
-        <section className="lg:col-span-5">
+        {/* Left column: Preference Form + Counter Questions */}
+        <section className="space-y-5 lg:col-span-5">
           <form
             onSubmit={(e) => void handleSubmit(e)}
             className="space-y-5 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-5 shadow-sm"
@@ -311,7 +297,7 @@ export default function PlannerDashboard() {
                       : "text-[#6B6257]"
                   }`}
                 >
-                  Free-Text
+                  Free Text
                 </button>
               </div>
             </div>
@@ -495,37 +481,23 @@ export default function PlannerDashboard() {
               )}
             </button>
           </form>
-        </section>
 
-        {/* Right column: Clarifications, Itinerary, Utilisation, Trade-offs, Live Trace */}
-        <section className="space-y-5 lg:col-span-7">
-          {error && (
-            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-              <div>
-                <p className="font-medium">Could not complete request</p>
-                <p className="text-xs text-red-700">{error}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Clarifying Questions */}
+          {/* Counter / Clarifying Questions in Left Section (User Replies Here) */}
           {result?.status === "needs_clarification" &&
             result.questions &&
             result.questions.length > 0 && (
               <form
                 onSubmit={handleClarifyingSubmit}
-                className="space-y-4 rounded-2xl border border-amber-300 bg-amber-50/70 p-5"
+                className="space-y-4 rounded-2xl border border-amber-300 bg-amber-50/80 p-5 shadow-sm"
               >
                 <div className="flex items-center gap-2 text-amber-900">
                   <AlertTriangle className="h-5 w-5 text-amber-600" />
                   <h3 className="text-base font-semibold">
-                    Quick clarification needed
+                    Quick follow-up questions
                   </h3>
                 </div>
                 <p className="text-xs text-amber-800">
-                  Your other preferences are preserved. Answer below to
-                  continue:
+                  Your other preferences are saved. Reply below to continue:
                 </p>
 
                 {result.questions.map((q) => (
@@ -535,6 +507,7 @@ export default function PlannerDashboard() {
                     </label>
                     <input
                       type="text"
+                      required
                       value={clarifyingAnswers[q.field] ?? ""}
                       onChange={(e) =>
                         setClarifyingAnswers((prev) => ({
@@ -570,12 +543,25 @@ export default function PlannerDashboard() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="rounded-xl bg-[#D96B27] px-4 py-2 text-sm font-semibold text-white hover:bg-[#C25C1D]"
+                  className="w-full rounded-xl bg-[#D96B27] px-4 py-2 text-sm font-semibold text-white hover:bg-[#C25C1D]"
                 >
                   Continue &amp; Generate Plan
                 </button>
               </form>
             )}
+        </section>
+
+        {/* Right column: Live Thinking Tracker (while running), Itinerary, Utilisation, Trade-offs */}
+        <section className="space-y-5 lg:col-span-7">
+          {error && (
+            <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <div>
+                <p className="font-medium">Could not complete request</p>
+                <p className="text-xs text-red-700">{error}</p>
+              </div>
+            </div>
+          )}
 
           {/* Empty initial state */}
           {!result && !loading && displayedTrace.length === 0 && (
@@ -883,68 +869,63 @@ export default function PlannerDashboard() {
             </>
           )}
 
-          {/* Collapsible Live Agent Execution Trace */}
-          {displayedTrace.length > 0 && (
-            <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] shadow-sm">
-              <button
-                type="button"
-                onClick={() => setTraceOpen((prev) => !prev)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[#4A433B]"
-              >
-                <span className="flex items-center gap-2">
-                  <Terminal className="h-4 w-4 text-[#D96B27]" />
-                  Live Agent Execution Trace ({displayedTrace.length} events)
-                  {loading && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D96B27]" />
+          {/* Clean Live Agent Progress (shown while running, removed once final result is shown) */}
+          {(loading || (result?.status !== "ok" && displayedTrace.length > 0)) && (
+            <div className="rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9] p-5 shadow-sm">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#1F1D1A]">
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-[#D96B27]" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   )}
+                  <span>
+                    {loading ? "Agent is planning your Saturday..." : "Clarification check complete"}
+                  </span>
+                </div>
+                <span className="text-[11px] text-[#6B6257]">
+                  {displayedTrace.length} step{displayedTrace.length === 1 ? "" : "s"}
                 </span>
-                {traceOpen ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
-              </button>
+              </div>
 
-              {traceOpen && (
-                <div className="divide-y divide-[#F0E9DA] border-t border-[#F0E9DA] px-4 py-2">
-                  {displayedTrace.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex items-start justify-between gap-3 py-2.5 text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-semibold text-[#1F1D1A]">
-                            {ev.tool}
-                          </span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
-                              ev.status === "ok"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : ev.status === "running"
-                                  ? "bg-blue-100 text-blue-800"
-                                  : ev.status === "fallback"
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-red-100 text-red-800"
-                            }`}
-                          >
-                            {ev.status}
-                          </span>
+              <div className="space-y-2.5">
+                {displayedTrace.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-[#F0E9DA] bg-[#FAF7F2]/70 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 shrink-0">
+                        {ev.status === "running" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D96B27]" />
+                        ) : ev.status === "ok" ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : ev.status === "fallback" ? (
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                        ) : (
+                          <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
+                        )}
+                      </div>
+                      <div>
+                        <div className="font-medium text-[#1F1D1A]">
+                          {TOOL_LABELS[ev.tool] ?? ev.tool}
                           {ev.candidateCount !== undefined && (
-                            <span className="text-[10px] text-[#6B6257]">
-                              {ev.candidateCount} items
+                            <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#574F45] border border-[#E6DEC8]">
+                              {ev.candidateCount} options
                             </span>
                           )}
                         </div>
-                        <p className="text-[#574F45]">{ev.summary}</p>
+                        <p className="mt-0.5 text-[11px] text-[#6B6257]">
+                          {ev.summary}
+                        </p>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-[#6B6257]">
-                        {ev.status === "running" ? "..." : `${ev.durationMs}ms`}
-                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
+                    <span className="shrink-0 font-mono text-[11px] text-[#6B6257]">
+                      {ev.status === "running" ? "..." : `${ev.durationMs}ms`}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </section>
