@@ -31,10 +31,9 @@ import type {
 const MOODS: Array<{ value: Mood; label: string; hint: string }> = [
   { value: "relaxed", label: "Chill & Unhurried", hint: "Low-key, slow pace" },
   { value: "creative", label: "Artsy & Inspired", hint: "Curious, hands-on" },
-  { value: "cultural", label: "Thoughtful & Deep", hint: "Local stories & craft" },
   { value: "outdoorsy", label: "Active & Outdoors", hint: "Fresh air & movement" },
   { value: "social", label: "Upbeat & Social", hint: "Buzzing, lively energy" },
-  { value: "adventurous", label: "Spontaneous", hint: "Offbeat, exploratory" },
+  { value: "adventurous", label: "Offbeat", hint: "Unusual, exploratory" },
 ];
 
 const INTEREST_OPTIONS: Array<{ value: string; label: string }> = [
