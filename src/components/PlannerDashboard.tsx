@@ -551,11 +551,11 @@ export default function PlannerDashboard() {
               </>
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="space-y-2.5">
               <button
                 type="submit"
                 disabled={loading}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#D96B27] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#D96B27] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#C25C1D] disabled:opacity-60"
               >
                 {loading ? (
                   <>
@@ -569,15 +569,17 @@ export default function PlannerDashboard() {
                   </>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={fillExample}
-                title="Load example"
-                aria-label="Load example"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DDD3C0] bg-white text-[#574F45] hover:bg-[#F5EFE6]"
-              >
-                <ArrowUpRight className="h-4 w-4" />
-              </button>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[#6B6257]">
+                <span>Want to try it quickly?</span>
+                <button
+                  type="button"
+                  onClick={fillExample}
+                  className="rounded-md border border-[#E0D6C3] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#4A433B] hover:bg-[#F3E9D7]"
+                >
+                  Fill with sample preferences
+                </button>
+              </div>
             </div>
           </form>
 
