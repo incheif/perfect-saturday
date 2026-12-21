@@ -65,29 +65,21 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 export default function PlannerDashboard() {
-  const [city, setCity] = useState("Bengaluru");
-  const [budgetInr, setBudgetInr] = useState("2500");
-  const [availableHours, setAvailableHours] = useState("6");
-  const [startTime, setStartTime] = useState("10:00");
-  const [interests, setInterests] = useState<string[]>([
-    "books",
-    "art",
-    "street food",
-  ]);
+  const [city, setCity] = useState("");
+  const [budgetInr, setBudgetInr] = useState("");
+  const [availableHours, setAvailableHours] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [interests, setInterests] = useState<string[]>([]);
   const [customInterests, setCustomInterests] = useState<
     Array<{ value: string; label: string }>
   >([]);
   const [customInterestInput, setCustomInterestInput] = useState("");
-  const [dietary, setDietary] = useState<DietaryConstraint>("vegetarian");
+  const [dietary, setDietary] = useState<DietaryConstraint>("none");
   const [crowdPreference, setCrowdPreference] =
-    useState<CrowdPreference>("moderate");
-  const [moodText, setMoodText] = useState(
-    "Relaxed and unhurried, want walkable spots and a good lunch."
-  );
+    useState<CrowdPreference>("any");
+  const [moodText, setMoodText] = useState("");
   const [inputMode, setInputMode] = useState<"form" | "freetext">("form");
-  const [freeTextInput, setFreeTextInput] = useState(
-    "Bangalore, ₹2000, 4 hours, tired but want to do something fun with music, walks, vegetarian food, avoid crowded places"
-  );
+  const [freeTextInput, setFreeTextInput] = useState("");
 
   const [clarifyingAnswers, setClarifyingAnswers] = useState<
     Record<string, string>
@@ -609,8 +601,8 @@ export default function PlannerDashboard() {
                 Ready to plan your Saturday
               </h3>
               <p className="mt-1 max-w-md text-xs text-[#6B6257]">
-                We&apos;ve prefilled an example for Bengaluru. Adjust your city,
-                budget, mood, or dietary needs and click{" "}
+                Enter your city, budget, available hours, interests, and mood on
+                the left, then click{" "}
                 <span className="font-medium text-[#1F1D1A]">
                   Generate Plan
                 </span>
