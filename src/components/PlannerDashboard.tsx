@@ -28,13 +28,13 @@ const INTEREST_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "trekking", label: "Trekking & Trails" },
   { value: "books", label: "Bookstores" },
   { value: "art", label: "Art Galleries" },
-  { value: "museum", label: "Museums" },
+  { value: "uncommon", label: "Uncommon Spots" },
   { value: "music", label: "Live Music" },
   { value: "heritage", label: "Heritage Sites" },
   { value: "workshops", label: "Workshops & Pottery" },
   { value: "street food", label: "Street Food" },
   { value: "markets", label: "Flea & Craft Markets" },
-  { value: "board games", label: "Board Game Cafes" },
+  { value: "viewpoints", label: "Hidden Viewpoints" },
 ];
 
 const DIETARY_OPTIONS: Array<{ value: DietaryConstraint; label: string }> = [
