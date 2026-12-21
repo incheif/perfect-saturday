@@ -28,24 +28,24 @@ import type {
   TraceEvent,
 } from "@/lib/schemas";
 
-const MOODS: Array<{ value: Mood; label: string }> = [
-  { value: "relaxed", label: "Relaxed" },
-  { value: "creative", label: "Creative" },
-  { value: "cultural", label: "Cultural" },
-  { value: "outdoorsy", label: "Outdoorsy" },
-  { value: "social", label: "Social" },
-  { value: "adventurous", label: "Adventurous" },
+const MOODS: Array<{ value: Mood; label: string; hint: string }> = [
+  { value: "relaxed", label: "Chill & Unhurried", hint: "Low-key, slow pace" },
+  { value: "creative", label: "Artsy & Inspired", hint: "Curious, hands-on" },
+  { value: "cultural", label: "Thoughtful & Deep", hint: "Local stories & craft" },
+  { value: "outdoorsy", label: "Active & Outdoors", hint: "Fresh air & movement" },
+  { value: "social", label: "Upbeat & Social", hint: "Buzzing, lively energy" },
+  { value: "adventurous", label: "Spontaneous", hint: "Offbeat, exploratory" },
 ];
 
-const INTEREST_OPTIONS = [
-  "coffee",
-  "parks",
-  "books",
-  "art",
-  "museum",
-  "nature",
-  "heritage",
-  "walking",
+const INTEREST_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "coffee", label: "Specialty Coffee" },
+  { value: "parks", label: "Parks & Gardens" },
+  { value: "books", label: "Bookstores" },
+  { value: "art", label: "Art Galleries" },
+  { value: "museum", label: "Museums" },
+  { value: "music", label: "Live Music" },
+  { value: "heritage", label: "Heritage Sites" },
+  { value: "walking", label: "Scenic Walks" },
 ];
 
 const DIETARY_OPTIONS: Array<{ value: DietaryConstraint; label: string }> = [
@@ -399,47 +399,65 @@ export default function PlannerDashboard() {
               </label>
             </div>
 
-            <div>
-              <span className="mb-2 block text-xs font-medium text-[#574F45]">
-                Mood
-              </span>
-              <div className="flex flex-wrap gap-2">
+            <div className="rounded-xl border border-[#EDE5D4] bg-[#FAF7F2]/60 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#1F1D1A]">
+                  Mood (Energy &amp; Pacing)
+                </span>
+                <span className="text-[10px] font-medium text-[#8C4A1D]">
+                  Pick 1
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 {MOODS.map((m) => (
                   <button
                     key={m.value}
                     type="button"
                     onClick={() => setMood(m.value)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    className={`rounded-lg px-2.5 py-2 text-left transition-colors ${
                       mood === m.value
                         ? "bg-[#D96B27] text-white"
                         : "border border-[#E0D6C3] bg-white text-[#4A433B] hover:bg-[#F5EFE6]"
                     }`}
                   >
-                    {m.label}
+                    <div className="text-xs font-semibold">{m.label}</div>
+                    <div
+                      className={`text-[10px] ${
+                        mood === m.value ? "text-amber-100" : "text-[#6B6257]"
+                      }`}
+                    >
+                      {m.hint}
+                    </div>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div>
-              <span className="mb-2 block text-xs font-medium text-[#574F45]">
-                Interests
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {INTEREST_OPTIONS.map((tag) => {
-                  const active = interests.includes(tag);
+            <div className="rounded-xl border border-[#EDE5D4] bg-[#FAF7F2]/60 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#1F1D1A]">
+                  Interests (Places &amp; Activities)
+                </span>
+                <span className="text-[10px] font-medium text-[#2F6B55]">
+                  Pick 1+
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {INTEREST_OPTIONS.map((opt) => {
+                  const active = interests.includes(opt.value);
                   return (
                     <button
-                      key={tag}
+                      key={opt.value}
                       type="button"
-                      onClick={() => toggleInterest(tag)}
-                      className={`rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors ${
+                      onClick={() => toggleInterest(opt.value)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                         active
                           ? "bg-[#2F6B55] text-white"
                           : "border border-[#E0D6C3] bg-white text-[#4A433B] hover:bg-[#F5EFE6]"
                       }`}
                     >
-                      {tag}
+                      {active ? "✓ " : ""}
+                      {opt.label}
                     </button>
                   );
                 })}
@@ -488,13 +506,15 @@ export default function PlannerDashboard() {
 
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-[#574F45]">
-                Extra Notes (optional)
+                Saturday Notes &amp; Preferences *
               </span>
               <textarea
                 rows={2}
+                required
+                minLength={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Any pace or neighborhood preference..."
+                placeholder="Describe your pace, neighborhood, or special requests..."
                 className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
               />
             </label>
