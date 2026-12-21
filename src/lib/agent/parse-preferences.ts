@@ -1,6 +1,7 @@
 import {
   ClarifyingQuestion,
   CrowdPreference,
+  DietaryConstraint,
   Mood,
   MoodSchema,
   ParsedPreferences,
@@ -22,11 +23,20 @@ function normalizeMood(rawMood: string): Mood {
   const lower = rawMood.trim().toLowerCase();
   const parsed = MoodSchema.safeParse(lower);
   if (parsed.success) return parsed.data;
+  if (lower.includes("tired") || lower.includes("chill") || lower.includes("calm")) {
+    return "relaxed";
+  }
   if (lower.includes("art") || lower.includes("book")) return "creative";
-  if (lower.includes("nature") || lower.includes("park")) return "outdoorsy";
-  if (lower.includes("friend") || lower.includes("lively")) return "social";
+  if (lower.includes("nature") || lower.includes("park") || lower.includes("walk")) {
+    return "outdoorsy";
+  }
+  if (lower.includes("friend") || lower.includes("lively") || lower.includes("party")) {
+    return "social";
+  }
   if (lower.includes("museum") || lower.includes("history")) return "cultural";
-  if (lower.includes("explore") || lower.includes("thrill")) return "adventurous";
+  if (lower.includes("explore") || lower.includes("thrill") || lower.includes("fun")) {
+    return "adventurous";
+  }
   return "relaxed";
 }
 
@@ -39,6 +49,98 @@ function parsePositiveNumber(val: unknown): number | null {
     if (Number.isFinite(n) && n > 0) return n;
   }
   return null;
+}
+
+function parseAvailableHours(val: unknown): number | null {
+  if (typeof val === "number" && Number.isFinite(val) && val > 0) return val;
+  if (typeof val === "string") {
+    const lower = val.toLowerCase();
+    const num = parsePositiveNumber(lower);
+    if (num === null) return null;
+    if (lower.includes("min") && !lower.includes("hour") && !lower.includes("hr")) {
+      return Math.round((num / 60) * 10) / 10;
+    }
+    return num;
+  }
+  return null;
+}
+
+function extractFromFreeText(text: string): Partial<PlanRequestInput> {
+  const lower = text.toLowerCase();
+  const extracted: Partial<PlanRequestInput> = {};
+
+  const cityMatch =
+    /\b(bengaluru|bangalore|mumbai|new delhi|delhi|hyderabad|pune|chennai|jaipur|kochi|kolkata|goa)\b/i.exec(
+      text
+    );
+  if (cityMatch) extracted.city = cityMatch[1];
+
+  const budgetMatch = /(?:₹|rs\.?|inr|budget\s*(?:of|is|:)?)\s*(\d{3,6})/i.exec(text);
+  if (budgetMatch) extracted.budgetInr = Number(budgetMatch[1]);
+
+  const hoursMatch = /(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)/i.exec(lower);
+  if (hoursMatch) extracted.availableHours = Number(hoursMatch[1]);
+
+  const constraints: string[] = [];
+  if (/\bjain\b/.test(lower)) constraints.push("jain");
+  else if (/\bvegan\b/.test(lower)) constraints.push("vegan");
+  else if (/\bveg(?:etarian)?\b/.test(lower)) constraints.push("vegetarian");
+  else if (/\bhalal\b/.test(lower)) constraints.push("halal");
+  if (/avoid\s+crowd|quiet|less\s+crowd|not\s+crowded/.test(lower)) {
+    constraints.push("avoid crowded places");
+  }
+  if (constraints.length > 0) extracted.constraints = constraints;
+
+  const knownInterests = [
+    "food",
+    "coffee",
+    "parks",
+    "books",
+    "art",
+    "museum",
+    "music",
+    "walks",
+    "walking",
+    "nature",
+    "heritage",
+  ];
+  const foundInterests = knownInterests.filter((k) => lower.includes(k));
+  if (foundInterests.length > 0) extracted.interests = foundInterests;
+
+  if (lower.includes("tired")) extracted.mood = "tired but relaxed";
+  return extracted;
+}
+
+function parseConstraintsArray(constraints: string[]): {
+  dietary?: DietaryConstraint;
+  crowd?: CrowdPreference;
+} {
+  let dietary: DietaryConstraint | undefined;
+  let crowd: CrowdPreference | undefined;
+
+  for (const raw of constraints) {
+    const c = raw.trim().toLowerCase();
+    if (c.includes("jain")) dietary = "jain";
+    else if (c.includes("vegan")) dietary = "vegan";
+    else if (c.includes("vegetarian") || c === "veg") dietary = "vegetarian";
+    else if (c.includes("eggetarian")) dietary = "eggetarian";
+    else if (c.includes("halal")) dietary = "halal";
+
+    if (
+      c.includes("avoid crowd") ||
+      c.includes("no crowd") ||
+      c.includes("quiet") ||
+      c.includes("calm")
+    ) {
+      crowd = "quiet";
+    } else if (c.includes("lively")) {
+      crowd = "lively";
+    } else if (c.includes("moderate")) {
+      crowd = "moderate";
+    }
+  }
+
+  return { dietary, crowd };
 }
 
 export async function parseUserPreferences(
@@ -80,18 +182,41 @@ export async function parseUserPreferences(
   }
 
   const input: PlanRequestInput = parsedRaw.data;
+  const freeExtracted = input.freeText
+    ? extractFromFreeText(input.freeText)
+    : {};
   const answers = input.clarifyingAnswers ?? {};
 
-  const city = (answers.city ?? input.city ?? "").trim();
-  let budgetInr = parsePositiveNumber(answers.budgetInr ?? input.budgetInr);
-  const availableHours = parsePositiveNumber(
-    answers.availableHours ?? input.availableHours
+  const city = (answers.city || input.city || freeExtracted.city || "").trim();
+  let budgetInr = parsePositiveNumber(
+    answers.budgetInr ?? input.budgetInr ?? input.budget ?? freeExtracted.budgetInr
   );
-  const normalizedMood = normalizeMood(input.mood ?? "relaxed");
-  let crowdPreference: CrowdPreference = input.crowdPreference ?? "any";
+  const availableHours = parseAvailableHours(
+    answers.availableHours ??
+      input.availableHours ??
+      input.available_time ??
+      freeExtracted.availableHours
+  );
+
+  const rawMood = input.mood || freeExtracted.mood || "relaxed";
+  const normalizedMood = normalizeMood(rawMood);
+
+  const allConstraints = [
+    ...(input.constraints ?? []),
+    ...(freeExtracted.constraints ?? []),
+  ];
+  const fromConstraints = parseConstraintsArray(allConstraints);
+
+  const dietary: DietaryConstraint =
+    input.dietary ?? fromConstraints.dietary ?? "none";
+
+  let crowdPreference: CrowdPreference =
+    input.crowdPreference ??
+    fromConstraints.crowd ??
+    (rawMood.toLowerCase().includes("tired") ? "quiet" : "any");
+
   let allowPartial = false;
 
-  // Apply follow-up answers while preserving existing preferences
   if (answers.crowdPriority) {
     const cp = answers.crowdPriority.toLowerCase();
     if (cp.includes("quiet")) crowdPreference = "quiet";
@@ -144,7 +269,6 @@ export async function parseUserPreferences(
     }
   }
 
-  // Detect contradictory preferences when essential fields are present
   if (
     questions.length < 2 &&
     crowdPreference === "quiet" &&
@@ -165,7 +289,6 @@ export async function parseUserPreferences(
     });
   }
 
-  // Detect ultra-tight budget for a long day
   if (
     questions.length < 2 &&
     budgetInr !== null &&
@@ -202,7 +325,10 @@ export async function parseUserPreferences(
     };
   }
 
-  const normalizedInterests = (input.interests ?? [])
+  const combinedInterests = [
+    ...(input.interests ?? []),
+    ...(freeExtracted.interests ?? []),
+  ]
     .map((i) => i.trim().toLowerCase())
     .filter(Boolean);
 
@@ -213,12 +339,12 @@ export async function parseUserPreferences(
     startTimeMinutes: parseHHMMToMinutes(input.startTime ?? "10:00", 600),
     mood: normalizedMood,
     interests:
-      normalizedInterests.length > 0
-        ? normalizedInterests
+      combinedInterests.length > 0
+        ? Array.from(new Set(combinedInterests))
         : ["coffee", "parks", "culture"],
-    dietary: input.dietary ?? "none",
+    dietary,
     crowdPreference,
-    notes: (input.notes ?? "").trim(),
+    notes: (input.notes || input.freeText || "").trim(),
     allowPartial,
   });
 

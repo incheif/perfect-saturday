@@ -81,6 +81,10 @@ export default function PlannerDashboard() {
   const [notes, setNotes] = useState(
     "Prefer walkable spots with time for an unhurried lunch."
   );
+  const [inputMode, setInputMode] = useState<"form" | "freetext">("form");
+  const [freeTextInput, setFreeTextInput] = useState(
+    "Bangalore, ₹2000, 4 hours, tired but want to do something fun with music, walks, vegetarian food, avoid crowded places"
+  );
 
   const [clarifyingAnswers, setClarifyingAnswers] = useState<
     Record<string, string>
@@ -126,24 +130,48 @@ export default function PlannerDashboard() {
     setTraceOpen(true);
 
     try {
+      let payload: Record<string, unknown> = {
+        city,
+        budgetInr,
+        availableHours,
+        startTime,
+        mood,
+        interests,
+        dietary,
+        crowdPreference,
+        notes,
+        clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
+      };
+
+      if (inputMode === "freetext") {
+        const trimmed = freeTextInput.trim();
+        if (trimmed.startsWith("{")) {
+          try {
+            payload = {
+              ...(JSON.parse(trimmed) as Record<string, unknown>),
+              clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
+            };
+          } catch {
+            payload = {
+              freeText: trimmed,
+              clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
+            };
+          }
+        } else {
+          payload = {
+            freeText: trimmed,
+            clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
+          };
+        }
+      }
+
       const response = await fetch("/api/plan?stream=1", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "text/event-stream",
         },
-        body: JSON.stringify({
-          city,
-          budgetInr,
-          availableHours,
-          startTime,
-          mood,
-          interests,
-          dietary,
-          crowdPreference,
-          notes,
-          clarifyingAnswers: overrideAnswers ?? clarifyingAnswers,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok || !response.body) {
@@ -272,10 +300,47 @@ export default function PlannerDashboard() {
           >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Your Saturday Setup</h2>
-              <span className="rounded-full bg-[#F3E9D7] px-2.5 py-0.5 text-[11px] font-medium text-[#8C4A1D]">
-                INR Budgeted
-              </span>
+              <div className="flex rounded-lg border border-[#E0D6C3] bg-[#FAF7F2] p-0.5 text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setInputMode("form")}
+                  className={`rounded-md px-2.5 py-1 ${
+                    inputMode === "form"
+                      ? "bg-white text-[#1F1D1A] shadow-sm"
+                      : "text-[#6B6257]"
+                  }`}
+                >
+                  Guided
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputMode("freetext")}
+                  className={`rounded-md px-2.5 py-1 ${
+                    inputMode === "freetext"
+                      ? "bg-white text-[#1F1D1A] shadow-sm"
+                      : "text-[#6B6257]"
+                  }`}
+                >
+                  Free-Text / JSON
+                </button>
+              </div>
             </div>
+
+            {inputMode === "freetext" ? (
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#574F45]">
+                  Describe your Saturday or paste JSON
+                </span>
+                <textarea
+                  rows={5}
+                  value={freeTextInput}
+                  onChange={(e) => setFreeTextInput(e.target.value)}
+                  placeholder='e.g. {"city":"Bangalore","budget":2000,"available_time":"4 hours","mood":"tired but wants to do something fun","interests":["food","music","walks"],"constraints":["vegetarian","avoid crowded places"]}'
+                  className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 font-mono text-xs focus:border-[#D96B27] focus:outline-none"
+                />
+              </label>
+            ) : (
+              <>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
@@ -433,6 +498,8 @@ export default function PlannerDashboard() {
                 className="w-full rounded-lg border border-[#DDD3C0] bg-white px-3 py-2 text-sm focus:border-[#D96B27] focus:outline-none"
               />
             </label>
+              </>
+            )}
 
             <button
               type="submit"

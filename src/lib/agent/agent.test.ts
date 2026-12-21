@@ -56,6 +56,37 @@ describe("parseUserPreferences", () => {
     expect(res.preferences?.availableMinutes).toBe(360);
     expect(res.preferences?.dietary).toBe("vegan");
   });
+
+  it("parses exact assignment JSON schema (budget, available_time, constraints[])", async () => {
+    const res = await parseUserPreferences({
+      city: "Bangalore",
+      budget: 2000,
+      available_time: "4 hours",
+      mood: "tired but wants to do something fun",
+      interests: ["food", "music", "walks"],
+      constraints: ["vegetarian", "avoid crowded places"],
+    });
+    expect(res.needsClarification).toBe(false);
+    expect(res.preferences?.city).toBe("Bangalore");
+    expect(res.preferences?.budgetInr).toBe(2000);
+    expect(res.preferences?.availableMinutes).toBe(240);
+    expect(res.preferences?.mood).toBe("relaxed");
+    expect(res.preferences?.dietary).toBe("vegetarian");
+    expect(res.preferences?.crowdPreference).toBe("quiet");
+  });
+
+  it("parses natural-language freeText input", async () => {
+    const res = await parseUserPreferences({
+      freeText:
+        "Mumbai, ₹1800, 5 hours, tired, vegan, avoid crowded places, art and coffee",
+    });
+    expect(res.needsClarification).toBe(false);
+    expect(res.preferences?.city).toBe("Mumbai");
+    expect(res.preferences?.budgetInr).toBe(1800);
+    expect(res.preferences?.availableMinutes).toBe(300);
+    expect(res.preferences?.dietary).toBe("vegan");
+    expect(res.preferences?.crowdPreference).toBe("quiet");
+  });
 });
 
 describe("estimateCost & validatePlan (budget, duration, constraints)", () => {

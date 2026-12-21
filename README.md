@@ -58,3 +58,7 @@ Evaluated via [`src/lib/agent/eval.test.ts`](src/lib/agent/eval.test.ts) (11 rep
 - Opening hours are only marked verified when OSM `opening_hours` tags are present; otherwise they are explicitly flagged as `Hours unverified`.
 - Travel time and INR cost use a Haversine distance heuristic rather than live traffic APIs.
 - Overpass `diet:jain` and `diet:vegetarian` tag coverage varies by city, so strict dietary queries frequently supplement with the curated local dataset.
+
+## AI Tool Usage
+
+Built with Antigravity (AI coding assistant) to scaffold the Next.js App Router project, author Zod schemas, implement the 7-tool agent pipeline, build the streaming Tailwind dashboard, and write the 19-case Vitest evaluation and unit test suite. Every generated module was verified with `vitest`, `tsc --noEmit`, and `next build`.

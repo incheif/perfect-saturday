@@ -31,12 +31,16 @@ export type Mood = z.infer<typeof MoodSchema>;
 export const PlanRequestInputSchema = z.object({
   city: z.string().optional().default(""),
   budgetInr: z.union([z.number(), z.string()]).optional(),
+  budget: z.union([z.number(), z.string()]).optional(),
   availableHours: z.union([z.number(), z.string()]).optional(),
+  available_time: z.union([z.number(), z.string()]).optional(),
   startTime: z.string().optional().default("10:00"),
   mood: z.string().optional().default("relaxed"),
   interests: z.array(z.string()).optional().default([]),
-  dietary: DietaryConstraintSchema.optional().default("none"),
-  crowdPreference: CrowdPreferenceSchema.optional().default("any"),
+  dietary: DietaryConstraintSchema.optional(),
+  crowdPreference: CrowdPreferenceSchema.optional(),
+  constraints: z.array(z.string()).optional().default([]),
+  freeText: z.string().optional(),
   notes: z.string().optional().default(""),
   clarifyingAnswers: z.record(z.string(), z.string()).optional(),
 });
